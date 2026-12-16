@@ -11,8 +11,13 @@ import { useAuthStore } from '../stores/auth'
 import { usePostsStore } from '../stores/posts'
 import { useHomeStore } from '../stores/home'
 import { useToastStore } from '../stores/toast'
-import { getSlackLoginUrl, loginWithGoogleCode } from '../api/auth'
-import { requestGoogleAuthCode } from '../utils/googleAuth'
+import { getSlackLoginUrl } from '../api/auth'
+import { consumeAfterLogin } from '../utils/afterLogin'
+import { slackLoginChip } from '../config/googleLinkCampaign'
+import { useGoogleLogin } from '../composables/useGoogleLogin'
+import ConfirmDialog from '../components/ConfirmDialog.vue'
+import SlackLogo from '../components/icons/SlackLogo.vue'
+import GoogleLogo from '../components/icons/GoogleLogo.vue'
 import { updatePostAsAdmin, fetchExcludedFromRanking } from '../api/admin'
 import { formatRelativeTime } from '../utils/relativeTime'
 import { stripSlackMarkdown } from '../utils/renderSlackText'
@@ -144,27 +149,12 @@ function handleLogin() {
   window.location.href = getSlackLoginUrl()
 }
 
-// 교육 종료 후 슬랙 로그인이 불가능한 교육생을 위한 대체 로그인 (마이페이지에서 미리 연동해둔 계정만 가능)
-const googleLoginLoading = ref(false)
-async function handleGoogleLogin() {
-  // 구글 팝업이 떠있는 동안은 버튼을 막지 않는다 - X로 닫아도 콜백이 안 올 수 있어서
-  // 거기에 걸어두면 버튼이 영영 안 풀릴 수 있다. 백엔드 호출 구간만 중복 클릭을 막는다.
-  try {
-    const code = await requestGoogleAuthCode()
-    if (googleLoginLoading.value) return
-    googleLoginLoading.value = true
-    const { data } = await loginWithGoogleCode(code)
-    authStore.setAuth(data.token)
-  } catch (e) {
-    if (e.response?.data?.error === 'google_not_linked') {
-      toastStore.show('연동된 구글 계정이 없습니다. Slack으로 먼저 로그인한 뒤 마이페이지에서 연동해주세요.')
-    } else if (e.message !== 'google_popup_failed') {
-      toastStore.show('구글 로그인에 실패했습니다. 잠시 후 다시 시도해주세요.')
-    }
-  } finally {
-    googleLoginLoading.value = false
-  }
-}
+// 수료 후 슬랙 로그인이 막힌 교육생용 대체 로그인 (마이페이지에서 미리 연동해둔 계정만 가능).
+// 연동 여부를 모르는 기본 상태에선 작은 링크로, 연동 확인된 브라우저·슬랙 비활성화 이후엔 큰 버튼으로 보인다
+const google = useGoogleLogin()
+const { loading: googleLoginLoading, notLinkedOpen, prominent: googleProminent } = google
+// Slack 로그인 버튼 옆 '1/3 비활성화 예정' 칩
+const slackChip = slackLoginChip()
 
 function categoryCount(value) {
   return summary.value?.categoryCounts?.find((item) => item.category === value)?.count ?? 0
@@ -198,7 +188,10 @@ onMounted(() => {
   const { token, error } = route.query
   if (token) {
     authStore.setAuth(token)
-    router.replace({ name: 'home' })
+    // 로그인 전에 가려던 곳이 있으면 그리로 (예: 팝업 "로그인하고 연동하기" → 마이페이지 연동 박스)
+    const next = consumeAfterLogin()
+    if (next) router.replace(next)
+    else router.replace({ name: 'home' })
   } else if (error) {
     console.error('슬랙 로그인 실패:', error)
   }
@@ -219,64 +212,23 @@ onUnmounted(() => {
         <span>👋 SKALA 교육생이신가요? 로그인하면 피드·마이페이지를 모두 이용할 수 있어요.</span>
         <span class="login-banner-sub">1. SKALA 워크스페이스에 가입된 계정으로 로그인해주세요.</span>
         <span class="login-banner-sub">2. 워크스페이스 입력 화면이 뜨면 <strong>'theskala'</strong>를 입력해주세요.</span>
+        <!-- 연동 여부를 모르는 기본 상태 - 슬랙 대신 누르지 않도록 큰 버튼 대신 작은 링크 (숨기면 다른 기기에서 연동한 사람이 못 찾음) -->
+        <span v-if="!googleProminent" class="login-banner-sub">
+          * 구글 계정을 연동해 두셨나요?
+          <button type="button" class="login-google-link" :disabled="googleLoginLoading" @click="google.login">
+            Google로 로그인
+          </button>
+        </span>
+        <span v-else class="login-banner-sub">* Google 로그인은 마이페이지에서 구글 계정을 미리 연동한 분만 이용할 수 있어요.</span>
       </div>
       <div class="login-actions">
         <button class="login-btn" @click="handleLogin">
-          <svg class="login-icon" viewBox="0 0 122.8 122.8" width="16" height="16" aria-hidden="true">
-            <path
-              d="M25.8,77.6c0,7.1-5.8,12.9-12.9,12.9S0,84.7,0,77.6s5.8-12.9,12.9-12.9h12.9V77.6z"
-              fill="#E01E5A"
-            />
-            <path
-              d="M32.3,77.6c0-7.1,5.8-12.9,12.9-12.9s12.9,5.8,12.9,12.9v32.3c0,7.1-5.8,12.9-12.9,12.9s-12.9-5.8-12.9-12.9V77.6z"
-              fill="#E01E5A"
-            />
-            <path
-              d="M45.2,25.8c-7.1,0-12.9-5.8-12.9-12.9S38.1,0,45.2,0s12.9,5.8,12.9,12.9v12.9H45.2z"
-              fill="#36C5F0"
-            />
-            <path
-              d="M45.2,32.3c7.1,0,12.9,5.8,12.9,12.9s-5.8,12.9-12.9,12.9H12.9C5.8,58.1,0,52.3,0,45.2s5.8-12.9,12.9-12.9H45.2z"
-              fill="#36C5F0"
-            />
-            <path
-              d="M97,45.2c0-7.1,5.8-12.9,12.9-12.9s12.9,5.8,12.9,12.9s-5.8,12.9-12.9,12.9H97V45.2z"
-              fill="#2EB67D"
-            />
-            <path
-              d="M90.5,45.2c0,7.1-5.8,12.9-12.9,12.9s-12.9-5.8-12.9-12.9V12.9C64.7,5.8,70.5,0,77.6,0s12.9,5.8,12.9,12.9V45.2z"
-              fill="#2EB67D"
-            />
-            <path
-              d="M77.6,97c7.1,0,12.9,5.8,12.9,12.9s-5.8,12.9-12.9,12.9s-12.9-5.8-12.9-12.9V97H77.6z"
-              fill="#ECB22E"
-            />
-            <path
-              d="M77.6,90.5c-7.1,0-12.9-5.8-12.9-12.9s5.8-12.9,12.9-12.9h32.3c7.1,0,12.9,5.8,12.9,12.9s-5.8,12.9-12.9,12.9H77.6z"
-              fill="#ECB22E"
-            />
-          </svg>
+          <SlackLogo class="login-icon" />
           Slack으로 로그인
+          <span class="login-chip">{{ slackChip }}</span>
         </button>
-        <button class="login-btn-google" :disabled="googleLoginLoading" @click="handleGoogleLogin">
-          <svg class="login-icon" viewBox="0 0 18 18" width="16" height="16" aria-hidden="true">
-            <path
-              fill="#4285F4"
-              d="M17.64 9.2045c0-.6381-.0573-1.2518-.1636-1.8409H9v3.4814h4.8436c-.2086 1.125-.8427 2.0782-1.7959 2.7164v2.2581h2.9087c1.7018-1.5668 2.6836-3.8741 2.6836-6.615z"
-            />
-            <path
-              fill="#34A853"
-              d="M9 18c2.43 0 4.4673-.806 5.9564-2.1805l-2.9087-2.2581c-.8059.54-1.8368.8586-3.0477.8586-2.3436 0-4.3282-1.5831-5.0359-3.7104H.9573v2.3318C2.4382 15.9832 5.4818 18 9 18z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M3.9641 10.71c-.18-.54-.2822-1.1168-.2822-1.71s.1023-1.17.2822-1.71V4.9582H.9573C.3477 6.1732 0 7.5477 0 9s.3477 2.8268.9573 4.0418L3.9641 10.71z"
-            />
-            <path
-              fill="#EA4335"
-              d="M9 3.5795c1.3214 0 2.5077.4541 3.4405 1.346l2.5813-2.5814C13.4632.8918 11.426 0 9 0 5.4818 0 2.4382 2.0168.9573 4.9582L3.9641 7.29C4.6718 5.1627 6.6564 3.5795 9 3.5795z"
-            />
-          </svg>
+        <button v-if="googleProminent" class="login-btn-google" :disabled="googleLoginLoading" @click="google.login">
+          <GoogleLogo class="login-icon" />
           Google로 로그인
         </button>
       </div>
@@ -426,6 +378,16 @@ onUnmounted(() => {
         </FolderCard>
       </div>
     </section>
+    <ConfirmDialog
+      :open="notLinkedOpen"
+      title="🔒 아직 연동되지 않은 구글 계정이에요"
+      message="Google 로그인은 마이페이지에서 미리 연동한 계정만 쓸 수 있어요. Slack으로 먼저 로그인한 뒤 구글 계정을 연동해 주세요. (1월 3일 슬랙 비활성화 이후에는 연동할 수 없어요)"
+      :danger="false"
+      confirm-label="Slack으로 로그인하고 연동하기"
+      cancel-label="닫기"
+      @confirm="google.slackLoginThenLink"
+      @cancel="notLinkedOpen = false"
+    />
   </AppLayout>
 </template>
 
@@ -475,6 +437,27 @@ onUnmounted(() => {
 
 .login-icon {
   flex-shrink: 0;
+}
+
+.login-google-link {
+  padding: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.login-chip {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .login-btn:hover {

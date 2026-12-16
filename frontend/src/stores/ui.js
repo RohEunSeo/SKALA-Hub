@@ -12,6 +12,10 @@ export const useUiStore = defineStore('ui', () => {
   // 사이드바가 피드 화면에서 값을 바꾸면 FeedView가 감시하다가 탭을 전환)
   const feedTab = ref('posts')
 
+  // 이번 방문에서 사이트 진입 팝업(SitePopup)이 떴는지 - 떴다면 공지 팝업(AnnouncementPopup)은 이번엔 건너뛴다.
+  // 로그인 직후 팝업 두 개가 연달아 뜨면 둘 다 안 읽고 닫는다. 공지는 다음 방문이나 알림벨에서 보면 된다.
+  const sitePopupShown = ref(false)
+
   function collapseSidebar() {
     sidebarCollapsed.value = true
   }
@@ -20,5 +24,5 @@ export const useUiStore = defineStore('ui', () => {
     sidebarCollapsed.value = false
   }
 
-  return { sidebarCollapsed, feedTab, collapseSidebar, expandSidebar }
+  return { sidebarCollapsed, feedTab, sitePopupShown, collapseSidebar, expandSidebar }
 })
