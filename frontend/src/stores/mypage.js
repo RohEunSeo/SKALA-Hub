@@ -10,6 +10,8 @@ import {
   linkGoogleAccount,
   unlinkGoogleAccount,
 } from '../api/mypage'
+// 이 브라우저에서 연동이 확인되면 로그인 화면의 Google 로그인을 큰 버튼으로 보여주기 위한 기록
+import { rememberGoogleLinkedHere } from '../composables/useGoogleLogin'
 
 const PAGE_SIZE = 4
 // 사이드바 개수 배지용 통계 재조회 기준 - 슬랙 증분 동기화 주기(5분)와 맞춤
@@ -39,25 +41,43 @@ export const useMyPageStore = defineStore('mypage', () => {
 
   // 계정 설정 - 구글 계정 연동 상태 (교육 종료 후 슬랙 로그인 불가 대비)
   const accountLink = ref({ googleLinked: false, googleEmail: null, linkedCount: 0 })
+  // 'idle' | 'loaded' | 'failed' - 상단 배너는 'loaded'일 때만 띄운다 (모르는 상태에서 "연동하세요"를 띄우면
+  // 이미 연동한 사람에게 잘못된 경고가 깜빡 보임)
+  const accountLinkStatus = ref('idle')
+  // 진입 팝업·상단 배너·마이페이지가 로그인 직후 동시에 부르므로 진행 중인 요청 하나를 같이 기다린다
+  let accountLinkRequest = null
 
-  async function loadAccountLink() {
-    try {
-      const { data } = await fetchAccountLinkStatus()
-      accountLink.value = data
-    } catch {
-      // 계정 설정은 부가 정보라 실패해도 조용히 무시 (미연동 상태로 표시)
-    }
+  function loadAccountLink() {
+    if (accountLinkRequest) return accountLinkRequest
+    accountLinkRequest = (async () => {
+      try {
+        const { data } = await fetchAccountLinkStatus()
+        accountLink.value = data
+        accountLinkStatus.value = 'loaded'
+        rememberGoogleLinkedHere(data.googleLinked)
+      } catch {
+        // 계정 설정은 부가 정보라 실패해도 조용히 무시 (미연동 상태로 표시)
+        accountLinkStatus.value = 'failed'
+      } finally {
+        accountLinkRequest = null
+      }
+    })()
+    return accountLinkRequest
   }
 
   // 구글 계정 연동 - 호출부(팝업)에서 받은 인가 코드를 그대로 전달, 실패 시 에러를 그대로 던져 화면에서 처리
   async function linkGoogle(code) {
     const { data } = await linkGoogleAccount(code)
     accountLink.value = data
+    accountLinkStatus.value = 'loaded'
+    rememberGoogleLinkedHere(data.googleLinked)
   }
 
   async function unlinkGoogle() {
     const { data } = await unlinkGoogleAccount()
     accountLink.value = data
+    accountLinkStatus.value = 'loaded'
+    rememberGoogleLinkedHere(data.googleLinked)
   }
 
   async function loadStats() {
@@ -189,6 +209,7 @@ export const useMyPageStore = defineStore('mypage', () => {
     tagCounts,
     loaded,
     accountLink,
+    accountLinkStatus,
     loadStats,
     ensureStats,
     adjustSavedCount,

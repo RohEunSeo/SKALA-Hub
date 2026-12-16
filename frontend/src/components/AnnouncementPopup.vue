@@ -8,12 +8,14 @@ import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useNotificationsStore } from '../stores/notifications'
+import { useUiStore } from '../stores/ui'
 
 const SEEN_KEY = 'skala-announce-seen'
 
 const router = useRouter()
 const authStore = useAuthStore()
 const notificationsStore = useNotificationsStore()
+const uiStore = useUiStore()
 
 const closed = ref(false)
 
@@ -31,6 +33,9 @@ function remember(id) {
 // 안 읽은 공지 중 가장 최근 것 하나만. 여러 개를 쌓아 보여주면 아무것도 안 읽는다.
 const item = computed(() => {
   if (closed.value || !authStore.isAuthenticated) return null
+  // 이번 방문에 사이트 진입 팝업이 떴으면 공지 팝업은 건너뛴다 (연달아 두 개 뜨면 둘 다 안 읽음).
+  // 읽음 처리는 하지 않으니 다음 방문에 뜨고, 알림벨에서도 볼 수 있다.
+  if (uiStore.sitePopupShown) return null
   const seen = seenIds()
   return notificationsStore.announcements.find((a) => !a.isRead && !seen.has(a.id)) ?? null
 })

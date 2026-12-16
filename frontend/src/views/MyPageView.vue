@@ -1,6 +1,6 @@
 <script setup>
 // 마이페이지 - 프로필/통계/내가 올린 글·저장한 글
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
 import AppLayout from '../components/AppLayout.vue'
@@ -44,6 +44,24 @@ const {
 
 const googleLinkLoading = ref(false)
 const unlinkAsk = ref(false)
+
+// 진입 팝업·상단 배너의 "지금 연동하기"로 들어오면(?focus=google) 연동 박스까지 스크롤하고 잠깐 강조한다
+// - 마이페이지에 도착해서 버튼을 또 찾아야 하면 거기서 이탈한다
+const googleBannerRef = ref(null)
+const googleBannerFocused = ref(false)
+async function focusGoogleBanner() {
+  await nextTick()
+  googleBannerRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  googleBannerFocused.value = true
+  setTimeout(() => (googleBannerFocused.value = false), 2400)
+  // 새로고침해도 또 강조되지 않게 query는 지워둔다
+  router.replace({ query: { ...route.query, focus: undefined } })
+}
+// 이미 마이페이지에 있는 상태에서 팝업 버튼을 누른 경우 (재마운트가 안 돼서 onMounted가 다시 안 돈다)
+watch(
+  () => route.query.focus,
+  (focus) => { if (focus === 'google' && authStore.isAuthenticated) focusGoogleBanner() },
+)
 
 async function handleLinkGoogle() {
   // 구글 팝업이 떠있는 동안은 버튼을 막지 않는다 - 팝업을 X로 닫아도
@@ -149,6 +167,7 @@ const highlightedPostId = ref(null)
 
 onMounted(async () => {
   if (!authStore.isAuthenticated) return
+  if (route.query.focus === 'google') focusGoogleBanner()
   const queryTab = VALID_TABS.includes(route.query.tab) ? route.query.tab : null
   if (queryTab && myPageStore.loaded && activeTab.value !== queryTab) {
     await myPageStore.setTab(queryTab)
@@ -172,7 +191,15 @@ onMounted(async () => {
 
 <template>
   <AppLayout :padding-top="100">
-    <AuthRequired v-if="!authStore.isAuthenticated" message="마이페이지를 보려면 SKALA 교육생 인증이 필요합니다" />
+    <!-- 팝업의 "연동하기"로 왔는데 로그인 전이면: 구글 연동은 슬랙 로그인 후에만 가능하다는 걸 먼저 알려준다 -->
+    <AuthRequired
+      v-if="!authStore.isAuthenticated"
+      :message="
+        route.query.focus === 'google'
+          ? '구글 계정 연동은 Slack으로 먼저 로그인한 뒤 할 수 있어요'
+          : '마이페이지를 보려면 SKALA 교육생 인증이 필요합니다'
+      "
+    />
     <template v-else>
       <div class="profile-header">
         <div class="profile-info">
@@ -195,10 +222,8 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div
-          v-if="authStore.effectiveIsAdmin || authStore.user?.classNum === '5반'"
-          class="google-banner"
-        >
+        <!-- 구글 계정 연동: 전체 교육생 공개 (5반 베타 종료) -->
+        <div ref="googleBannerRef" class="google-banner" :class="{ 'google-banner-focus': googleBannerFocused }">
           <button v-if="accountLink.googleLinked" class="google-link-btn google-link-btn-done" disabled>
             ✅ 연동 완료됨
           </button>
@@ -397,6 +422,16 @@ onMounted(async () => {
   flex-wrap: nowrap;
   flex: 1;
   min-width: 0;
+}
+
+/* 팝업·배너에서 "지금 연동하기"로 들어왔을 때 잠깐 강조 */
+.google-banner {
+  transition: box-shadow 0.3s ease, border-color 0.3s ease;
+}
+
+.google-banner-focus {
+  border-color: #6c5ce7;
+  box-shadow: 0 0 0 4px rgba(108, 92, 231, 0.22);
 }
 
 .google-banner-text {
