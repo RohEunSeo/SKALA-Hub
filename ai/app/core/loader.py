@@ -46,6 +46,7 @@ LEFT JOIN (
     GROUP BY post_id
 ) h ON h.post_id = p.id
 WHERE p.is_deleted = false
+  AND p.source_channel_id <> 'C0BLU6KDEBA'  -- 4층 전용 공지: 챗봇은 반을 가리지 않고 답하므로 색인하지 않음
   AND (COALESCE(p.content, '') <> '' OR p.ai_title IS NOT NULL)
 ORDER BY p.id
 """

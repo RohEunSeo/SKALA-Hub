@@ -1,5 +1,5 @@
 <script setup>
-// AI 챗봇 우측 슬라이드 패널 - 첫 인사(추천 칩) / 대화 / 출처 카드 / 👍👎 피드백 / 남은 횟수.
+// AI 챗봇 우측 슬라이드 패널 - 첫 인사(추천 칩) / 대화 / 출처 카드 / 평가 카드 / 남은 횟수.
 // 저장·폴더: 서버가 save_proposal 을 보내면 입력창 위에 "폴더에 저장할까요?" 카드가 뜬다.
 // 공유 드라이브 push 는 아직 범위 밖이라 SHOW_PUSH_OFFER 로 꺼둔 상태다.
 // 지금은 api/chat.js의 가짜 응답으로 동작하는 화면 목업 (서버 연동 전)
@@ -154,9 +154,11 @@ const savingColor = (proposal) =>
 // 새 폴더 만들기 카드 - 이름/색 입력 (카드가 뜰 때마다 초기화)
 const folderName = ref('')
 const folderColor = ref(FOLDER_COLORS[0])
+const writeText = ref('') // 평가 직접 쓰기 카드의 입력값
 watch(
   () => chatStore.pending,
   (p) => {
+    writeText.value = ''
     if (p?.form) {
       folderName.value = ''
       folderColor.value = p.defaultColor
@@ -165,6 +167,14 @@ watch(
 )
 function submitFolder() {
   if (folderName.value.trim()) chatStore.submitForm({ name: folderName.value, color: folderColor.value })
+}
+
+// 평가 직접 쓰기 - 보내면 스토어가 점수와 함께 저장하고 다음 카드로 넘어간다
+function submitWrite() {
+  if (writeText.value.trim()) chatStore.submitForm(writeText.value.trim())
+}
+function onWriteEnter(e) {
+  if (!e.isComposing) submitWrite() // 한글 조합 중 Enter는 무시
 }
 
 // '직접 입력' 선택 - 카드를 닫고 입력창으로 포커스
@@ -184,37 +194,9 @@ async function copyAnswer(msg) {
   } catch { /* 클립보드 권한이 없으면 무시 */ }
 }
 
-// 아쉬운 이유. 고장 난 곳이 서로 달라서 이렇게 나눈다 -
-// '관련 없는 글' = 검색 정확도, '찾던 글이 없다' = 검색 누락, '내용이 틀리다' = 생성.
-// 로그를 볼 때 이 셋이 섞여 있으면 무엇부터 고칠지 못 정한다.
-const REASONS = ['관련 없는 글이 섞여 있어요', '찾던 글이 없어요', '답변 내용이 틀려요']
-
-// 좋아요가 아니고 아직 이유를 안 골랐으면 이유를 묻는다
-const otherFor = ref(null)
-const otherText = ref('')
-const otherInput = ref(null)
-
-const needsReason = (msg) =>
-  msg.feedback && msg.feedback.value !== 'up' && !msg.feedback.reason && otherFor.value !== msg.id
-
 // 사용법 안내는 추천이 처음 나왔을 때만. 매번 띄우면 저장 제안·평가와 겹쳐 아무것도 안 읽힌다.
 // 실제로 카드를 '누를 수 있다'는 걸 몰라서 상세로 들어가 볼 생각을 못 한다는 피드백을 받았다.
 const firstSourcesId = computed(() => chatStore.messages.find((m) => m.sources?.length)?.id ?? null)
-
-async function startOther(msg) {
-  otherFor.value = msg.id
-  otherText.value = ''
-  await nextTick()
-  otherInput.value?.focus?.()
-}
-
-function submitOther(msg) {
-  const reason = otherText.value.trim()
-  if (!reason) return
-  chatStore.setFeedback(msg, msg.feedback.value, reason)
-  otherFor.value = null
-  otherText.value = ''
-}
 
 function send(text = input.value) {
   if (!text.trim()) return
@@ -414,8 +396,6 @@ watch(
             </div>
           </div>
 
-          <!-- 추천 바로 아래에서 평가를 받는다. 답변 맨 끝 작은 아이콘 행에 두면 눈에 안 띄어
-               아무도 누르지 않는다(로그 104건 중 피드백 1건). 글자를 붙여 크게 둔다. -->
           <p v-if="msg.sources?.length && msg.id === firstSourcesId" class="hint">
             💡 <b>카드를 누르면</b> 글로 이동해요. 거기서 <b>요약</b>이나 <b>비슷한 글</b>도 물어볼 수 있어요.
           </p>
@@ -448,39 +428,8 @@ watch(
             <div v-else-if="msg.push.state === 'declined'" class="answer">알겠어요. 나중에 레포 화면에서 push할 수도 있어요.</div>
           </template>
 
-          <div v-if="msg.sources && !(chatStore.status && msg.id === lastId)" class="rate bare">
-            <template v-if="!msg.feedback">
-              <span class="rate-q">이 추천 어떠셨나요?</span>
-              <button class="rate-ico" aria-label="좋아요" @click="chatStore.setFeedback(msg, 'up')">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" /></svg>좋아요
-              </button>
-              <button class="rate-ico" aria-label="보통이에요" @click="chatStore.setFeedback(msg, 'mid')">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8.5 15h7" /><path d="M9 9.5h.01M15 9.5h.01" /></svg>보통
-              </button>
-              <button class="rate-ico" aria-label="별로예요" @click="chatStore.setFeedback(msg, 'down')">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z" /></svg>별로예요
-              </button>
-            </template>
-            <!-- 좋아요가 아니면 왜 그런지 묻는다. 이유가 어디가 고장났는지를 가린다 -->
-            <template v-else-if="needsReason(msg)">
-              <span class="rate-q">어떤 점이 아쉬웠나요?</span>
-              <button v-for="r in REASONS" :key="r" class="rate-btn" @click="chatStore.setFeedback(msg, msg.feedback.value, r)">{{ r }}</button>
-              <button class="rate-btn" @click="startOther(msg)">✎ 직접 쓰기</button>
-            </template>
-            <template v-else-if="otherFor === msg.id">
-              <input
-                ref="otherInput"
-                v-model="otherText"
-                class="rate-input"
-                maxlength="200"
-                placeholder="어떤 점이 아쉬웠는지 적어주세요"
-                aria-label="아쉬운 점"
-                @keydown.enter.prevent="submitOther(msg)"
-              />
-              <button class="rate-btn" :disabled="!otherText.trim()" @click="submitOther(msg)">보내기</button>
-            </template>
-            <span v-else class="rate-thanks">의견 감사합니다 🙏</span>
-          </div>
+          <!-- 평가는 입력창 위 카드(stores/chat.js askFeedback)에서 받고, 여기엔 받았다는 표시만 남긴다 -->
+          <span v-if="msg.feedback" class="rate-thanks">의견 감사합니다 🙏</span>
 
           <!-- 답변 아래 아이콘 행: 복사만 -->
           <div v-if="msg.text && !msg.error && !(chatStore.status && msg.id === lastId)" class="actions">
@@ -515,17 +464,33 @@ watch(
           </div>
           <button class="ask-submit" :disabled="!folderName.trim()" @click="submitFolder">만들고 저장하기</button>
         </div>
-        <button v-for="(o, i) in chatStore.pending.options" :key="o.value" class="ask-opt" @click="chatStore.answer(o)">
-          <FolderIcon v-if="o.color" class="ask-folder" :color="o.color" :size="22" />
-          <span v-else class="ask-n">{{ o.plus ? '＋' : i + 1 }}</span>{{ o.label }}
-        </button>
+        <div v-if="chatStore.pending.write" class="ask-form">
+          <input
+            v-model="writeText"
+            maxlength="200"
+            :placeholder="chatStore.pending.placeholder"
+            :aria-label="chatStore.pending.question"
+            @keydown.enter="onWriteEnter"
+          />
+          <button class="ask-submit" :disabled="!writeText.trim()" @click="submitWrite">보내기</button>
+        </div>
+        <!-- 평가 선택지는 짧아서 한 줄에 나란히 -->
+        <div v-if="chatStore.pending.inline" class="ask-row">
+          <button v-for="o in chatStore.pending.options" :key="o.value" class="ask-pill" @click="chatStore.answer(o)">{{ o.label }}</button>
+        </div>
+        <template v-else>
+          <button v-for="(o, i) in chatStore.pending.options" :key="o.value" class="ask-opt" @click="chatStore.answer(o)">
+            <FolderIcon v-if="o.color" class="ask-folder" :color="o.color" :size="22" />
+            <span v-else class="ask-n">{{ o.plus ? '＋' : o.write ? '✎' : i + 1 }}</span>{{ o.label }}
+          </button>
+        </template>
         <button v-if="chatStore.pending.allowOther" class="ask-opt" @click="pickOther">
           <span class="ask-n">✎</span>직접 입력할게요
         </button>
       </div>
       <!-- 상세 페이지 전용 빠른 버튼. 첫 화면 칩은 대화가 시작되면 사라지는데,
            추천 카드를 눌러 들어오면 이미 대화가 있어서 칩을 못 본다. 그래서 여기 따로 둔다. -->
-      <div v-if="openPost && !chatStore.pending" class="cp-quick">
+      <div v-if="openPost && (!chatStore.pending || chatStore.pending.feedback)" class="cp-quick">
         <button v-for="q in POST_ACTIONS" :key="q" class="cp-quick-btn" @click="send(q)">{{ q }}</button>
       </div>
       <div class="cp-input">
@@ -1127,102 +1092,6 @@ watch(
   color: #b3163f;
 }
 
-.rate {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #f7f5fd;
-}
-
-.rate.bare {
-  padding: 2px 2px 0;
-  background: none;   /* 보라 박스 + 흰 알약은 어느 서비스에나 있는 모양이라 걷어냈다 */
-  gap: 2px;
-}
-
-.rate.bare .rate-q {
-  margin-right: 8px;
-  color: #636e72;
-  font-weight: 600;
-}
-
-/* 원래 쓰던 선 아이콘에 글자만 붙였다 (예전 .act 와 같은 결) */
-.rate-ico {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: #636e72;
-  font-size: 12.5px;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.rate-ico svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.rate-ico:hover {
-  background: #f1eefc;
-  color: #4a3f8f;
-}
-
-.rate-q {
-  margin-right: 2px;
-  color: #4a3f8f;
-  font-size: 12.5px;
-  font-weight: 700;
-}
-
-.rate-btn {
-  padding: 6px 11px;
-  border: 1px solid #e0dcf4;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #4a3f8f;
-  font-size: 12.5px;
-  cursor: pointer;
-}
-
-.rate-btn:hover:not(:disabled) {
-  background: #ece9fb;
-}
-
-.rate-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.rate-input {
-  flex: 1;
-  min-width: 160px;
-  padding: 6px 10px;
-  border: 1px solid #e0dcf4;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #1a1a2e;
-  font-size: 12.5px;
-  font-family: inherit;
-}
-
-.rate-input:focus {
-  outline: 2px solid #cfc9f3;
-  outline-offset: 1px;
-}
-
 .hint {
   margin: 8px 2px 0;
   color: #8a8f98;
@@ -1248,23 +1117,6 @@ watch(
 .save-sub {
   color: #6b647f;
   font-size: 11.5px;
-}
-
-.rate-btn.primary {
-  border-color: transparent;
-  background: #6c5ce7;
-  color: #ffffff;
-  font-weight: 600;
-}
-
-.rate-btn.primary:hover:not(:disabled) {
-  background: #5b4bd6;
-}
-
-.rate-btn.folder {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .rate-thanks {
@@ -1470,6 +1322,29 @@ watch(
 
 .ask-opt:hover {
   background: #f4f2fc;
+}
+
+.ask-row {
+  display: flex;
+  gap: 8px;
+  padding: 2px 4px 8px;
+}
+
+.ask-pill {
+  flex: 1;
+  padding: 9px 6px;
+  border: 1px solid #d9d4f0;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #4a3f8f;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ask-pill:hover {
+  background: #ece9fb;
 }
 
 .ask-folder {

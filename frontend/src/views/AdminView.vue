@@ -34,7 +34,7 @@ import {
 } from '../api/admin'
 import { stripSlackMarkdown, renderSlackText } from '../utils/renderSlackText'
 import { formatRelativeTime } from '../utils/relativeTime'
-import { CATEGORIES } from '../constants/categories'
+import { CATEGORIES, ALL_CATEGORIES } from '../constants/categories'
 import { ANNOUNCEMENT_LINK_PRESETS } from '../constants/announcementLinks'
 
 const PAGE_SIZE = 10
@@ -483,7 +483,7 @@ function categoryTagOptions(categoryValue) {
 }
 
 function categoryLabel(value) {
-  return CATEGORIES.find((cat) => cat.value === value)?.label ?? '미분류'
+  return ALL_CATEGORIES.find((cat) => cat.value === value)?.label ?? '미분류'
 }
 
 function initEditState(posts) {
@@ -1183,7 +1183,7 @@ onMounted(() => {
               <div class="control-row">
                 <select v-model="editState[post.id].category" class="category-select" @change="onCategoryChange(post.id)">
                   <option value="">미분류</option>
-                  <option v-for="cat in CATEGORIES" :key="cat.value" :value="cat.value">{{ cat.label }}</option>
+                  <option v-for="cat in ALL_CATEGORIES" :key="cat.value" :value="cat.value">{{ cat.label }}</option>
                 </select>
 
                 <label class="pin-checkbox">

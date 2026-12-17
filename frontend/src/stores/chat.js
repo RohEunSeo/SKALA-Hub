@@ -27,6 +27,24 @@ const DAILY_LIMIT = 10 // 첫 화면용 초기값. 실제 값은 서버가 알�
 // 저장 플로우 자체는 그대로 두고 "push 할까요?" 제안만 끈다 - 만들 때 true로 바꾸면 된다.
 const SHOW_PUSH_OFFER = false
 
+// 답변이 끝나면 입력창 위 카드로 묻는 평가. 종류(feedbackKind)는 서버가 done 이벤트로 알려준다.
+// value는 FEEDBACK_SCORE의 키 - 서버엔 좋아요 1 / 보통 0 / 별로 -1 로 저장된다.
+// reasons: 고장 난 곳이 서로 달라서 나눈다 - '관련 없는 글' = 검색 정확도,
+// '찾던 글이 없다' = 검색 누락, '내용이 틀리다' = 생성. 섞이면 무엇부터 고칠지 못 정한다.
+const FEEDBACK_ASKS = {
+  recommend: {
+    question: '찾던 글이 있었나요?',
+    options: [{ label: '있었어요', value: 'up' }, { label: '조금 아쉬워요', value: 'mid' }, { label: '없었어요', value: 'down' }],
+    reasons: ['관련 없는 글이 섞여 있어요', '찾던 글이 없어요', '답변 내용이 틀려요'],
+  },
+  summary: {
+    question: '요약이 도움 됐나요?',
+    options: [{ label: '도움 됐어요', value: 'up' }, { label: '조금 아쉬워요', value: 'mid' }, { label: '별로예요', value: 'down' }],
+    reasons: ['중요한 내용이 빠졌어요', '내용이 틀려요', '읽기 불편해요'],
+  },
+}
+const WRITE = '__write__' // 이유 '직접 쓰기'
+
 // 받은 글자 덩어리를 한 글자씩 흘려보내는 타자기.
 // 너무 느리면 답답하고 너무 빠르면 뭉텅이로 보인다. 밀린 양이 많을수록 빨라지게 해서
 // 긴 답변도 끝까지 기다리지 않게 한다.
@@ -190,7 +208,7 @@ export const useChatStore = defineStore('chat', () => {
     if (remaining.value <= 0) return askLimit()
     pending.value = null // 새 질문을 직접 입력하면 기존 되묻기는 닫음
     messages.value.push({ id: ++seq, role: 'user', text: q })
-    const reply = { id: ++seq, role: 'ai', text: '', sources: null, proposal: null, feedback: null, error: false, logId: null }
+    const reply = { id: ++seq, role: 'ai', text: '', sources: null, proposal: null, feedback: null, feedbackKind: null, error: false, logId: null }
     messages.value.push(reply)
     const current = messages.value[messages.value.length - 1] // 반응형 프록시를 잡아서 갱신
     status.value = { tool: 'intent', text: FIRST_STEP }
@@ -223,22 +241,23 @@ export const useChatStore = defineStore('chat', () => {
           const more = ev.scope === 'more'
           const yes = toAll ? '네, 전체에서 찾아주세요' : more ? '네, 더 보여주세요' : '네, 추천해 주세요'
           askUser(ev.question, [{ label: yes, value: 'yes' }, { label: '아니요', value: 'no' }], (o) => {
-            if (o.value !== 'yes') return
+            if (o.value !== 'yes') return askFeedback(current)
             // 검색만 넓히면 피드는 그대로 학습자료 탭이라, 추천받은 글이 화면에 안 보인다.
             // 탭도 같이 전체로 돌린다 (사이드바 선택 표시도 이 값을 본다).
             if (toAll) usePostsStore().setCategory(null)
             ask(ev.query, toAll ? '전체 피드' : context, toAll ? null : category, ev.limit ?? null)
-          })
+          }, { onSkip: () => askFeedback(current) })
         }
         else if (ev.type === 'save_proposal') {
           current.proposal = { folders: ev.folders, postIds: ev.postIds, state: 'pending' }
-          // 카드가 한 장씩 다 뜬 뒤에 묻는다. 같이 나오면 뭘 보라는 건지 알 수 없다.
-          setTimeout(() => askSave(current), cardsDoneMs(ev.postIds?.length ?? 0))
-        } else if (ev.type === 'clarify') askUser(ev.question, ev.options, (o) => ask(o.value, context, category), true)
+        } else if (ev.type === 'clarify') askUser(ev.question, ev.options, (o) => ask(o.value, context, category), { allowOther: true })
         // 서버가 남은 횟수를 알려준다. 없으면(옛 형식) 화면이 직접 1 뺀다
         else if (ev.type === 'usage') remaining.value = ev.remaining ?? remaining.value - 1
         // 👍👎를 어느 답변에 달지 알려면 서버가 남긴 로그 번호가 필요하다
-        else if (ev.type === 'done') current.logId = ev.logId ?? null
+        else if (ev.type === 'done') {
+          current.logId = ev.logId ?? null
+          current.feedbackKind = ev.feedbackKind ?? null
+        }
         else if (ev.type === 'error') {
           current.text = ev.message
           current.error = true
@@ -248,8 +267,57 @@ export const useChatStore = defineStore('chat', () => {
       await typer.finish()
       clearInterval(timer)
       status.value = null
-      if (remaining.value <= 0) askLimit() // 방금 마지막 횟수를 썼으면 바로 안내
+      // 카드가 한 장씩 다 뜬 뒤에 묻는다. 같이 나오면 뭘 보라는 건지 알 수 없다.
+      const wait = current.sources?.length ? cardsDoneMs(current.sources.length) : 0
+      setTimeout(() => {
+        // 기다리는 사이 새 질문을 했거나, 대화를 끝냈거나, 다른 되묻기가 떠 있으면 끼어들지 않는다
+        const isLast = messages.value[messages.value.length - 1]?.id === current.id
+        if (isLast && !status.value && !pending.value) askFeedback(current)
+      }, wait)
     }
+  }
+
+  // 답변 뒤에 묻는 순서: 평가 → 저장 제안 → 횟수 소진 안내. 한 번에 하나만 띄운다.
+  // 평가는 강제가 아니다 - 건너뛰거나 바로 다음 질문을 해도 된다.
+  function askFeedback(message) {
+    const next = () => askNext(message)
+    // logId가 없으면(로그 저장 실패) 평가를 달 곳이 없다
+    if (!message.logId || message.feedback) return next()
+
+    // 못 찾은 답변은 좋고 나쁨이 아니라 '무엇을 찾았는지'를 받는다. 검색이 놓친 질문이 된다.
+    if (message.feedbackKind === 'not_found') return askWrite(message, 'down', '어떤 글을 찾고 있었나요?', '예: 판교역 근처 스터디룸')
+
+    const spec = FEEDBACK_ASKS[message.feedbackKind]
+    if (!spec) return next()
+    askUser(spec.question, spec.options, (o) => {
+      setFeedback(message, o.value) // 이유를 안 고르고 나가도 점수는 남게 먼저 보낸다
+      if (o.value === 'up') return next()
+      askReason(message, o.value, spec.reasons)
+    }, { onSkip: next, feedback: true, inline: true })
+  }
+
+  function askReason(message, value, reasons) {
+    const next = () => askNext(message)
+    const options = [...reasons.map((r) => ({ label: r, value: r })), { label: '직접 쓰기', value: WRITE, write: true }]
+    askUser('어떤 점이 아쉬웠나요?', options, (o) => {
+      if (o.value === WRITE) return askWrite(message, value, '어떤 점이 아쉬웠나요?', '아쉬웠던 점을 적어주세요')
+      setFeedback(message, value, o.value)
+      next()
+    }, { onSkip: next, feedback: true })
+  }
+
+  // 한 줄 직접 쓰기 카드
+  function askWrite(message, value, question, placeholder) {
+    const next = () => askNext(message)
+    pending.value = {
+      question, placeholder, write: true, feedback: true, onSkip: next,
+      onSubmit: (text) => { setFeedback(message, value, text); next() },
+    }
+  }
+
+  function askNext(message) {
+    if (message.proposal?.state === 'pending') askSave(message)
+    else if (remaining.value <= 0) askLimit()
   }
 
   // 횟수 소진: 입력창 위 카드에서 대화 종료 → 초기 화면으로
@@ -272,12 +340,16 @@ export const useChatStore = defineStore('chat', () => {
     aiPicks.value = []
   }
 
-  function askUser(question, options, onPick, allowOther = false) {
-    pending.value = { question, options, onPick, allowOther } // allowOther: '직접 입력' 선택지 추가
+  // extra.allowOther: '직접 입력' 선택지 추가 / onSkip: 건너뛸 때 이어서 할 일
+  // extra.feedback: 평가 카드 표시 / inline: 선택지를 한 줄에 나란히
+  function askUser(question, options, onPick, extra = {}) {
+    pending.value = { question, options, onPick, ...extra }
   }
 
   function dismiss() {
+    const p = pending.value
     pending.value = null
+    p?.onSkip?.()
   }
 
   function answer(option) {
@@ -375,7 +447,7 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   // 👍👎. 화면은 바로 바꾸고 서버 전송은 기다리지 않는다 - 눌렀는데 반응이 늦으면 더 이상하다.
-  // 전송이 실패해도 되돌리지 않는다(피드백이 본론이 아니다). 👎는 이유를 고를 때 한 번 더 덮어쓴다.
+  // 전송이 실패해도 되돌리지 않는다(피드백이 본론이 아니다). 좋아요가 아니면 이유를 고를 때 한 번 더 덮어쓴다.
   // 좋아요/보통/별로. 서버는 1/0/-1 로 받는다 (chat_logs.feedback)
   const FEEDBACK_SCORE = { up: 1, mid: 0, down: -1 }
 

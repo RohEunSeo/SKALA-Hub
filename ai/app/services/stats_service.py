@@ -19,7 +19,7 @@ def popular_posts(days: int | None = 30, limit: int = DEFAULT_LIMIT) -> list[dic
         """
         SELECT id, ai_title, content, category, reaction_count
         FROM posts
-        WHERE is_deleted = false
+        WHERE is_deleted = false AND source_channel_id = 'C0BHGGH7PT3' 
           AND (%(days)s::int IS NULL
                OR created_at >= now() - make_interval(days => %(days)s::int))
         ORDER BY reaction_count DESC, created_at DESC
@@ -36,7 +36,7 @@ def recent_posts(limit: int = DEFAULT_LIMIT) -> list[dict]:
         """
         SELECT id, ai_title, content, category, reaction_count
         FROM posts
-        WHERE is_deleted = false
+        WHERE is_deleted = false AND source_channel_id = 'C0BHGGH7PT3' 
         ORDER BY created_at DESC
         LIMIT %(limit)s
         """,
@@ -50,7 +50,7 @@ def post_count(days: int | None = None) -> int:
     row = fetch_all(
         """
         SELECT count(*) AS n FROM posts
-        WHERE is_deleted = false
+        WHERE is_deleted = false AND source_channel_id = 'C0BHGGH7PT3' 
           AND (%(days)s::int IS NULL
                OR created_at >= now() - make_interval(days => %(days)s::int))
         """,
@@ -78,7 +78,7 @@ def _to_source(row: dict) -> dict:
 ONE_POST_SQL = """
 SELECT id, ai_title, content, category, reaction_count, slack_ts
 FROM posts
-WHERE id = %(id)s AND is_deleted = false
+WHERE id = %(id)s AND is_deleted = false AND source_channel_id <> 'C0BLU6KDEBA'
 """
 
 

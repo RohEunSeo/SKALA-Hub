@@ -82,13 +82,16 @@ def error(message: str) -> str:
     return sse({"type": "error", "message": message})
 
 
-def done(log_id: int | None = None) -> str:
+def done(log_id: int | None = None, feedback_kind: str | None = None) -> str:
     """끝. log_id는 👍👎를 어느 답변에 달지 화면이 알아야 해서 같이 보낸다.
 
     로그 저장이 실패하면 None이 간다 - 그때는 피드백 버튼만 동작하지 않고
     답변 자체는 멀쩡하다 (로그는 답변을 막지 않는다).
+
+    feedback_kind: 화면이 어떤 평가 질문을 띄울지. None이면 묻지 않는다.
+      "recommend" 글 추천 / "summary" 글 요약 / "not_found" 못 찾음
     """
-    return sse({"type": "done", "logId": log_id})
+    return sse({"type": "done", "logId": log_id, "feedbackKind": feedback_kind})
 
 
 def keywords(items: list[dict[str, Any]]) -> str:

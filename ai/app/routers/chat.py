@@ -171,6 +171,26 @@ def current_user(cred: HTTPAuthorizationCredentials | None = Depends(bearer)) ->
     return slack_id
 
 
+def feedback_kind(rec: dict[str, Any]) -> str | None:
+    """이 답변에 어떤 평가를 물을지. None이면 묻지 않는다(고정 문구·되묻기·오류).
+
+    못 찾은 답변도 묻는다 - 무엇을 고칠지 가장 잘 알려주는 쪽인데,
+    추천 카드가 있을 때만 묻던 시절엔 "못 찾음" 49건의 평가가 0건이었다.
+    """
+    if rec.get("error"):
+        return None
+    path = rec.get("route")
+    # count는 '못 찾았어요'라고 답해도 글 목록을 보여주므로 추천으로 본다 (_respond와 같은 기준).
+    # 단 검색 글이 전부 걸러지면 LLM도 안 부르고 목록도 없으므로 못 찾음이다.
+    if rec.get("abstained") and not (path == "count" and rec.get("llm_called")):
+        return "not_found"
+    if path == "summarize":
+        return "summary" if rec.get("llm_called") else None  # 글이 없어 요약을 못 한 안내문
+    if path in ("search", "count", "similar", "popular", "latest") and rec.get("post_ids"):
+        return "recommend"
+    return None
+
+
 async def _respond(req: ev.ChatRequest, rec: dict[str, Any]) -> AsyncIterator[str]:
     """질문을 알맞은 길로 보낸다.
 
@@ -433,7 +453,7 @@ async def run(req: ev.ChatRequest, slack_id: str) -> AsyncIterator[str]:
     # 관리자는 한도가 없으므로 화면에 항상 가득 찬 값을 보낸다 (0이 되어 입력창이 잠기지 않게)
     spent = 0 if unlimited else used + (1 if rec["llm_called"] else 0)
     yield ev.usage(max(0, settings.chat_daily_limit - spent))
-    yield ev.done(log_id)
+    yield ev.done(log_id, feedback_kind(rec))
 
 
 @router.post("/chat")

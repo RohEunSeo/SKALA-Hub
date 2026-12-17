@@ -34,11 +34,13 @@ public class PostController {
             @RequestParam(required = false) String campus,
             @RequestParam(required = false) Boolean hasLink,
             @RequestParam(defaultValue = "latest") String sort,
+            @RequestParam(defaultValue = "false") boolean advice,
+            @RequestParam(required = false) String channel,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         int safePage = Math.max(0, page);
         int safeSize = Math.max(1, Math.min(size, 100));
-        return postService.search(category, tag, keyword, author, date, campus, hasLink, sort, safePage, safeSize);
+        return postService.search(category, tag, keyword, author, date, campus, hasLink, sort, advice, channel, safePage, safeSize);
     }
 
     @GetMapping("/api/posts/{id}")

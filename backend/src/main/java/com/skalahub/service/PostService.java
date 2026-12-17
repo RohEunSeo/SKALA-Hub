@@ -52,6 +52,7 @@ public class PostService {
     private final ReplyRepository replyRepository;
     private final UserRepository userRepository;
     private final LinkPreviewRepository linkPreviewRepository;
+    private final AdviceAccess adviceAccess;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     private final String channelId;
@@ -62,12 +63,14 @@ public class PostService {
             ReplyRepository replyRepository,
             UserRepository userRepository,
             LinkPreviewRepository linkPreviewRepository,
+            AdviceAccess adviceAccess,
             @Value("${slack.channel-id}") String channelId,
             @Value("${slack.workspace-url}") String workspaceUrl) {
         this.postRepository = postRepository;
         this.replyRepository = replyRepository;
         this.userRepository = userRepository;
         this.linkPreviewRepository = linkPreviewRepository;
+        this.adviceAccess = adviceAccess;
         this.channelId = channelId;
         this.workspaceUrl = workspaceUrl;
     }
@@ -81,9 +84,12 @@ public class PostService {
             String campus,
             Boolean hasLink,
             String sort,
+            boolean advice,
+            String channel,
             int page,
             int size) {
-        Page<Post> result = searchPosts(category, tag, keyword, author, date, campus, hasLink, sort, page, size);
+        Page<Post> result =
+                searchPosts(category, tag, keyword, author, date, campus, hasLink, sort, advice, channel, page, size);
         return wrapPage(result);
     }
 
@@ -91,7 +97,7 @@ public class PostService {
     // URL 기준 그룹이 게시글 페이지 경계와 맞지 않아, 그룹을 정확히 합치려면 필터에 맞는 게시글을 전부 모은 뒤
     // 거기서 그룹을 만들어야 함(그룹 단위 페이지네이션은 LinkService가 그 뒤에 따로 적용)
     public List<Post> findLinkedPosts(String category, String tag, String keyword, String author, String date, String campus, String sort) {
-        return searchPosts(category, tag, keyword, author, date, campus, true, sort, 0, LINKED_POSTS_FETCH_LIMIT)
+        return searchPosts(category, tag, keyword, author, date, campus, true, sort, false, null, 0, LINKED_POSTS_FETCH_LIMIT)
                 .getContent();
     }
 
@@ -104,6 +110,8 @@ public class PostService {
             String campus,
             Boolean hasLink,
             String sort,
+            boolean advice,
+            String channel,
             int page,
             int size) {
         LocalDateTime[] range = resolveDateRange(date);
@@ -121,6 +129,9 @@ public class PostService {
                 campusSlackIds,
                 hasLink,
                 normalizeSort(sort),
+                advice,
+                blankToNull(channel),
+                adviceAccess.canViewFourthFloor(),
                 PageRequest.of(page, size));
     }
 
@@ -155,6 +166,7 @@ public class PostService {
         Post post = postRepository
                 .findById(id)
                 .filter(p -> !Boolean.TRUE.equals(p.getIsDeleted()))
+                .filter(adviceAccess::canView)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글을 찾을 수 없습니다"));
         return toResponse(post);
     }
@@ -214,6 +226,8 @@ public class PostService {
     // 목록 화면(피드/링크 모음)용 - link_previews 오버라이드 조회를 게시글별로 반복하지 않고 전체 게시글의 URL을
     // 모아 한 번만 조회한다. 게시글이 많고 링크도 많은 링크 모음 탭에서 특히 중요(안 그러면 N+1로 매우 느려짐)
     public List<PostResponse> toResponses(List<Post> posts) {
+        // 저장한 글·반응한 글처럼 검색 쿼리를 거치지 않는 목록에서도 4층 전용 글이 새지 않게 한 번 더 거름
+        posts = posts.stream().filter(adviceAccess::canView).toList();
         List<List<LinkPreviewDto>> attachmentsList = new ArrayList<>(posts.size());
         Set<String> allUrls = new LinkedHashSet<>();
         for (Post post : posts) {
@@ -275,10 +289,11 @@ public class PostService {
                 post.getIsEdited(),
                 post.getCreatedAt(),
                 post.getPostNumber(),
-                buildPermalink(post.getSlackTs()),
+                buildPermalink(post),
                 attachments,
                 parseFiles(post.getFiles()),
-                links);
+                links,
+                post.isFromInfoChannel() ? null : post.getSourceChannelId());
     }
 
     private Set<String> collectLinkUrls(String content, List<LinkPreviewDto> attachments) {
@@ -304,11 +319,12 @@ public class PostService {
         return overrides;
     }
 
-    private String buildPermalink(String slackTs) {
+    private String buildPermalink(Post post) {
+        String slackTs = post.getSlackTs();
         if (slackTs == null || slackTs.isBlank()) {
             return null;
         }
-        return workspaceUrl + "/archives/" + channelId + "/p" + slackTs.replace(".", "");
+        return workspaceUrl + "/archives/" + (post.isFromInfoChannel() ? channelId : post.getSourceChannelId()) + "/p" + slackTs.replace(".", "");
     }
 
     private List<LinkPreviewDto> parseAttachments(String rawJson) {
@@ -471,13 +487,18 @@ public class PostService {
             String mimetype = node.path("mimetype").asString("");
             boolean isImage = mimetype.startsWith("image/");
             String urlPrivate = node.path("url_private").asString(null);
+            // 조언 글 첨부는 슬랙이 아니라 우리 DB(advice_files)에 있음 - 이미지가 아니어도 내려받을 수 있음
+            String storedId = node.path("stored_id").asString(null);
+            String proxyUrl = storedId != null
+                    ? "/api/files/advice/" + storedId
+                    : isImage && urlPrivate != null ? buildProxyUrl(urlPrivate) : null;
             files.add(new FileAttachmentDto(
                     node.path("name").asString(node.path("title").asString("파일")),
                     node.path("filetype").asString(null),
                     mimetype,
                     isImage,
                     node.path("size").asLong(0) > 0 ? node.path("size").asLong() : null,
-                    isImage && urlPrivate != null ? buildProxyUrl(urlPrivate) : null));
+                    proxyUrl));
         }
         return files;
     }

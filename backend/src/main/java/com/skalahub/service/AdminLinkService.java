@@ -72,7 +72,7 @@ public class AdminLinkService {
     public int backfillPreviews() {
         int attempted = 0;
         for (Post post : postRepository.findAll()) {
-            if (Boolean.TRUE.equals(post.getIsDeleted())) {
+            if (Boolean.TRUE.equals(post.getIsDeleted()) || !post.isFromInfoChannel()) {
                 continue;
             }
             PostResponse response = postService.toResponse(post);

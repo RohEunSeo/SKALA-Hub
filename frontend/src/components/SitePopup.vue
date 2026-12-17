@@ -157,11 +157,11 @@ watch(
       await myPageStore.loadAccountLink()
       if (!authStore.isAuthenticated) return // 조회하는 사이 로그아웃한 경우
     }
-    // 수료 축하 화면이 떠 있으면 닫힐 때까지 기다렸다가 띄운다 (겹쳐 뜨지 않게)
-    if (uiStore.celebrationOpen) {
+    // 수료 축하 화면, 그 뒤에 이어지는 만족도 조사가 끝날 때까지 기다렸다가 띄운다 (겹쳐 뜨지 않게)
+    if (uiStore.celebrationOpen || uiStore.surveyTurn) {
       await new Promise((resolve) => {
         const stop = watch(
-          () => uiStore.celebrationOpen,
+          () => uiStore.celebrationOpen || uiStore.surveyTurn,
           (open) => {
             if (!open) {
               stop()
