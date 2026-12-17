@@ -4,6 +4,7 @@ import { ref, reactive, computed, onMounted, onUnmounted } from 'vue'
 import AppLayout from '../components/AppLayout.vue'
 import AuthRequired from '../components/AuthRequired.vue'
 import ChatLogPanel from '../components/admin/ChatLogPanel.vue'
+import SatisfactionPanel from '../components/admin/SatisfactionPanel.vue'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
 import { usePostsStore } from '../stores/posts'
@@ -1355,8 +1356,10 @@ onMounted(() => {
 
       <section class="section">
         <div class="section-title">💬 문의 · 만족도 응답 확인</div>
+        <!-- 사이트가 먼저 묻는 만족도 팝업의 결과 (자체 DB) -->
+        <SatisfactionPanel />
         <div class="card">
-          <p class="card-desc">문의하기·만족도 조사는 기존에 운영 중인 Tally 폼을 그대로 사용합니다. 응답 확인은 Tally 대시보드에서 하세요.</p>
+          <p class="card-desc">💬 문의하기(왼쪽 아래)는 기존에 운영 중인 Tally 폼을 그대로 사용합니다. 사용자가 직접 연 문의·별점은 Tally 대시보드에서 확인하세요.</p>
           <a
             href="https://tally.so/forms/gDX4G4/submissions"
             target="_blank"

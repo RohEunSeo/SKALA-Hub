@@ -1,0 +1,365 @@
+<script setup>
+// 수료 축하 화면 - config/celebration.js의 기간 동안 들어올 때마다(새로고침 포함) 뜬다.
+// "오늘 하루 보지 않음"을 눌러야 그날은 다시 안 뜬다. 닫기/✕/바깥 클릭은 이번만 닫힘.
+// 폭죽(색종이)이 쏟아지고 박수 이모지가 올라온다. "박수 보내기"를 누를 때마다 한 번 더 터진다.
+// 라이브러리 없이 CSS 애니메이션만 사용 (조각 수십 개라 가볍다).
+// 떠 있는 동안 ui.celebrationOpen을 켜 두면 진입 팝업은 닫힐 때까지 기다리고, 공지·만족도 팝업은 이번엔 비켜준다.
+import { onMounted, onUnmounted, ref } from 'vue'
+import { CELEBRATION } from '../config/celebration'
+import { useUiStore } from '../stores/ui'
+
+const uiStore = useUiStore()
+
+// 로컬 개발 서버 전용 미리보기 - ?popupPreview=celebration (날짜·본 기록과 무관하게 띄움, 운영 빌드에선 null)
+const preview = import.meta.env.DEV
+  ? new URLSearchParams(window.location.search).get('popupPreview') === 'celebration'
+  : false
+
+// "오늘 하루 보지 않음"은 누른 날짜(로컬 YYYY-MM-DD)를 저장 - 날짜가 바뀌면 다시 뜬다
+const today = () => new Date().toLocaleDateString('sv-SE')
+
+function shouldShow() {
+  if (preview) return true
+  const now = Date.now()
+  if (now < new Date(CELEBRATION.startsAt).getTime() || now >= new Date(CELEBRATION.endsAt).getTime()) return false
+  try {
+    return localStorage.getItem(CELEBRATION.storageKey) !== today()
+  } catch {
+    return true
+  }
+}
+
+const visible = ref(shouldShow())
+// setup 단계에서 바로 켠다 - 진입 팝업(SitePopup)이 먼저 떠 버리지 않게 (App.vue에서 SitePopup보다 위에 둠)
+uiStore.celebrationOpen = visible.value
+
+// ── 색종이 / 박수 조각 ─────────────────────────────
+const CONFETTI_COLORS = ['#6c5ce7', '#4a3f8f', '#f6b93b', '#e01e5a', '#00b894', '#0984e3', '#fd79a8']
+const CLAP_EMOJIS = ['👏', '👏', '👏', '👊', '🤜', '🤛', '🎉', '🎓']
+const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+const confetti = ref([])
+const claps = ref([])
+let seq = 0
+const rand = (min, max) => min + Math.random() * (max - min)
+
+function burst(confettiCount, clapCount) {
+  if (reduceMotion) return
+  const newConfetti = Array.from({ length: confettiCount }, () => ({
+    id: ++seq,
+    left: rand(0, 100),
+    color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+    delay: rand(0, 0.8),
+    duration: rand(2.6, 4.2),
+    drift: rand(-80, 80),
+    spin: rand(360, 1080) * (Math.random() < 0.5 ? -1 : 1),
+    width: rand(6, 11),
+    height: rand(10, 16),
+    round: Math.random() < 0.3,
+  }))
+  const newClaps = Array.from({ length: clapCount }, () => ({
+    id: ++seq,
+    emoji: CLAP_EMOJIS[Math.floor(Math.random() * CLAP_EMOJIS.length)],
+    left: rand(5, 95),
+    delay: rand(0, 0.7),
+    duration: rand(2.2, 3.4),
+    size: rand(26, 44),
+    drift: rand(-40, 40),
+  }))
+  confetti.value = [...confetti.value, ...newConfetti]
+  claps.value = [...claps.value, ...newClaps]
+  // 애니메이션이 끝난 조각은 치운다 (박수를 여러 번 눌러도 DOM이 쌓이지 않게)
+  const ids = new Set([...newConfetti, ...newClaps].map((p) => p.id))
+  setTimeout(() => {
+    confetti.value = confetti.value.filter((p) => !ids.has(p.id))
+    claps.value = claps.value.filter((p) => !ids.has(p.id))
+  }, 5500)
+}
+
+const clapCount = ref(0)
+function clap() {
+  clapCount.value += 1
+  burst(40, 14)
+}
+
+function close() {
+  visible.value = false
+  uiStore.celebrationOpen = false
+}
+
+function dismissToday() {
+  if (!preview) {
+    try {
+      localStorage.setItem(CELEBRATION.storageKey, today())
+    } catch {
+      // 저장이 막혀 있으면 새로고침 때 다시 뜰 뿐 - 무시
+    }
+  }
+  close()
+}
+
+function handleKeydown(event) {
+  if (visible.value && event.key === 'Escape') close()
+}
+
+onMounted(() => {
+  document.addEventListener('keydown', handleKeydown)
+  if (visible.value) burst(140, 22)
+})
+onUnmounted(() => {
+  document.removeEventListener('keydown', handleKeydown)
+  uiStore.celebrationOpen = false
+})
+</script>
+
+<template>
+  <Teleport to="body">
+    <Transition name="cb">
+      <div v-if="visible" class="cb-overlay" @click.self="close">
+        <!-- 색종이 -->
+        <div class="cb-layer" aria-hidden="true">
+          <span
+            v-for="p in confetti"
+            :key="p.id"
+            class="cb-confetti"
+            :style="{
+              left: `${p.left}%`,
+              width: `${p.width}px`,
+              height: `${p.round ? p.width : p.height}px`,
+              background: p.color,
+              borderRadius: p.round ? '50%' : '2px',
+              animationDelay: `${p.delay}s`,
+              animationDuration: `${p.duration}s`,
+              '--drift': `${p.drift}px`,
+              '--spin': `${p.spin}deg`,
+            }"
+          ></span>
+          <!-- 박수 이모지 (아래에서 위로) -->
+          <span
+            v-for="c in claps"
+            :key="c.id"
+            class="cb-clap"
+            :style="{
+              left: `${c.left}%`,
+              fontSize: `${c.size}px`,
+              animationDelay: `${c.delay}s`,
+              animationDuration: `${c.duration}s`,
+              '--drift': `${c.drift}px`,
+            }"
+            >{{ c.emoji }}</span
+          >
+        </div>
+
+        <div class="cb-card" role="dialog" aria-modal="true" :aria-label="CELEBRATION.title">
+          <div class="cb-emoji">{{ CELEBRATION.emoji }}</div>
+          <h2 class="cb-title">{{ CELEBRATION.title }}</h2>
+          <p v-for="(line, i) in CELEBRATION.lines" :key="i" class="cb-line">{{ line }}</p>
+          <p v-if="CELEBRATION.signature" class="cb-signature">{{ CELEBRATION.signature }}</p>
+
+          <div class="cb-actions">
+            <button type="button" class="cb-close-btn" @click="close">{{ CELEBRATION.closeLabel }}</button>
+            <button type="button" class="cb-clap-btn" @click="clap">
+              {{ CELEBRATION.clapLabel }}<span v-if="clapCount" class="cb-clap-count">× {{ clapCount }}</span>
+            </button>
+          </div>
+          <button type="button" class="cb-dismiss" @click="dismissToday">오늘 하루 보지 않음</button>
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
+</template>
+
+<style scoped>
+.cb-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(26, 26, 46, 0.55);
+  overflow: hidden;
+}
+
+.cb-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.cb-confetti {
+  position: absolute;
+  top: -20px;
+  opacity: 0;
+  animation-name: cb-fall;
+  animation-timing-function: cubic-bezier(0.25, 0.6, 0.5, 1);
+  animation-fill-mode: forwards;
+}
+
+@keyframes cb-fall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift), 105vh, 0) rotate(var(--spin));
+  }
+}
+
+.cb-clap {
+  position: absolute;
+  bottom: -60px;
+  opacity: 0;
+  animation-name: cb-rise;
+  animation-timing-function: ease-out;
+  animation-fill-mode: forwards;
+}
+
+@keyframes cb-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translate3d(0, -12vh, 0) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift), -75vh, 0) scale(1);
+  }
+}
+
+.cb-card {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  padding: 36px 28px 26px;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: 0 24px 60px rgba(26, 26, 46, 0.3);
+  text-align: center;
+  animation: cb-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes cb-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.7) translateY(20px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.cb-emoji {
+  font-size: 56px;
+  line-height: 1;
+  animation: cb-bounce 1.4s ease-in-out infinite;
+}
+
+@keyframes cb-bounce {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-6deg);
+  }
+  50% {
+    transform: translateY(-8px) rotate(6deg);
+  }
+}
+
+.cb-title {
+  margin: 16px 0 14px;
+  font-size: 21px;
+  font-weight: 800;
+  color: #4a3f8f;
+}
+
+.cb-line {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #1a1a2e;
+}
+
+.cb-signature {
+  margin: 14px 0 0;
+  font-size: 12.5px;
+  color: #636e72;
+}
+
+.cb-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.cb-clap-btn,
+.cb-close-btn {
+  flex: 1;
+  padding: 12px 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cb-clap-btn {
+  border: 1px solid rgba(108, 92, 231, 0.4);
+  background: #f1eefc;
+  color: #4a3f8f;
+  transition: transform 0.1s ease;
+}
+
+.cb-clap-btn:active {
+  transform: scale(0.95);
+}
+
+.cb-clap-count {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6c5ce7;
+}
+
+.cb-close-btn {
+  border: none;
+  background: #4a3f8f;
+  color: #ffffff;
+}
+
+.cb-close-btn:hover {
+  background: #6c5ce7;
+}
+
+.cb-dismiss {
+  margin-top: 14px;
+  padding: 4px 8px;
+  border: none;
+  background: none;
+  color: #a0a3ad;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.cb-dismiss:hover {
+  color: #636e72;
+}
+
+.cb-enter-active,
+.cb-leave-active {
+  transition: opacity 0.25s ease;
+}
+
+.cb-enter-from,
+.cb-leave-to {
+  opacity: 0;
+}
+</style>
