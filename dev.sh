@@ -49,7 +49,21 @@ else
   (
     while true; do
       echo "[$(date '+%H:%M:%S')] 터널 연결 시도" >>"$LOG/tunnel.log"
-      npx -y localtunnel --port 8080 --subdomain "$SUBDOMAIN" >>"$LOG/tunnel.log" 2>&1
+      npx -y localtunnel --port 8080 --subdomain "$SUBDOMAIN" >>"$LOG/tunnel.log" 2>&1 &
+      lt=$!
+      # 프로세스는 살아 있는데 503만 내는 경우가 있어서, 15초마다 직접 찔러 보고 두 번 연속 503이면 끊는다
+      fails=0
+      while kill -0 "$lt" 2>/dev/null; do
+        sleep 15
+        code="$(curl -s -m 10 -o /dev/null -w '%{http_code}' "https://$SUBDOMAIN.loca.lt/api/health")"
+        if [ "$code" = "503" ]; then fails=$((fails + 1)); else fails=0; fi
+        if [ "$fails" -ge 2 ]; then
+          echo "[$(date '+%H:%M:%S')] 터널 응답 없음(503) - 강제 종료" >>"$LOG/tunnel.log"
+          pkill -P "$lt" 2>/dev/null; kill "$lt" 2>/dev/null
+          break
+        fi
+      done
+      wait "$lt" 2>/dev/null
       echo "[$(date '+%H:%M:%S')] 터널 끊김 - 3초 뒤 재연결" >>"$LOG/tunnel.log"
       sleep 3
     done

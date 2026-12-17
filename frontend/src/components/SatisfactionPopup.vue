@@ -2,10 +2,10 @@
 // 만족도 조사 팝업 - 사이트가 먼저 묻는다 (별점 1~5 필수 + 선택지 칩 + 자유 의견 선택). 결과는 관리자 화면에서 확인.
 //
 // 응답할 때까지 매 방문마다 다시 묻는다 (최대한 많은 응답을 모으기 위해 - 2026-12-18 사용자 결정)
-// - 로그인 사용자, 들어와서 4초 뒤 (바로 띄우면 화면도 못 보고 닫는다)
+// - 로그인 사용자. 진입 팝업이 뜨는 방문엔 만족도 먼저 → 닫으면 진입 팝업, 아니면 들어와서 4초 뒤
 // - ✕ 닫기는 이번 방문(탭)만 닫힘 → 다음 방문에 다시 뜸. "나중에 하기"·"그만 보기" 버튼은 두지 않음
 // - 제출하면 끝 (서버가 제출 여부를 기억하므로 다른 기기에서도 다시 안 뜸)
-// - 한 방문에 팝업은 하나만 (진입 팝업·공지 팝업이 떴으면 이번엔 건너뜀 - ui.popupShownThisVisit)
+// - 진입 팝업과는 같은 방문에 이어서 둘 다 뜬다. 공지 팝업이 떠 있으면 이번엔 건너뜀
 // 막지는 않는다(닫을 수는 있음): 닫을 수 없게 막으면 별점을 아무렇게나 눌러 데이터가 오염된다.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { fetchMySatisfaction, submitSatisfaction } from '../api/survey'
@@ -17,6 +17,8 @@ import { useUiStore } from '../stores/ui'
 const SHOW_DELAY_MS = 4000
 // 수료 축하 화면을 닫은 뒤엔 거의 바로 (축하 화면이 사라지는 동안만 기다린다)
 const AFTER_CELEBRATION_MS = 400
+// 축하 화면 없이 진입 팝업 앞에 띄울 때 - 화면이 그려질 만큼만 기다린다
+const BEFORE_SITE_POPUP_MS = 1000
 
 const RATING_LABELS = ['매우 불만족', '불만족', '보통', '만족', '매우 만족']
 
@@ -87,7 +89,8 @@ let timer = null
 let stopWaitingCelebration = null
 
 // 축하 화면이 떠 있는 동안 응답 여부를 미리 물어보고, 닫히는 순간 띄운다 (순서: 축하 → 만족도 → 진입 팝업)
-function showAfterCelebration() {
+// 축하 화면이 없는 날에도 진입 팝업이 뜨는 방문이면 같은 방식으로 먼저 띄운다 (순서: 만족도 → 진입 팝업)
+function showFirst() {
   uiStore.surveyTurn = true
   const eligible = preview === 'celebration' ? Promise.resolve(true) : fetchMySatisfaction()
     .then(({ data }) => {
@@ -96,11 +99,7 @@ function showAfterCelebration() {
     })
     .catch(() => false)
   stopWaitingCelebration?.()
-  stopWaitingCelebration = watch(
-    () => uiStore.celebrationOpen,
-    (open) => {
-      if (open) return
-      stopWaitingCelebration?.()
+  const schedule = (delay) => {
       clearTimeout(timer)
       timer = setTimeout(async () => {
         if (!(await eligible) || (!authStore.isAuthenticated && preview !== 'celebration') || uiStore.announcementPopupOpen) {
@@ -109,20 +108,33 @@ function showAfterCelebration() {
         }
         uiStore.popupShownThisVisit = true
         visible.value = true
-      }, AFTER_CELEBRATION_MS)
+      }, delay)
+  }
+  if (!uiStore.celebrationOpen) {
+    schedule(BEFORE_SITE_POPUP_MS)
+    return
+  }
+  stopWaitingCelebration = watch(
+    () => uiStore.celebrationOpen,
+    (open) => {
+      if (open) return
+      stopWaitingCelebration?.()
+      schedule(AFTER_CELEBRATION_MS)
     },
   )
 }
 
 async function maybeShow() {
   if (preview === 'survey') {
+    uiStore.surveyTurn = true // 닫으면 진입 팝업이 이어 뜨는 것까지 미리보기
     visible.value = true
     return
   }
   const skipRecords = preview === 'celebration'
   if (!skipRecords && (readFlag(localStorage, doneKey()) || readFlag(sessionStorage, closedKey()))) return
-  if (uiStore.celebrationOpen) {
-    showAfterCelebration()
+  // popupShownThisVisit: App.vue에서 먼저 마운트되는 SitePopup이 "이번 방문에 뜬다"고 켜 둔 값
+  if (uiStore.celebrationOpen || (uiStore.popupShownThisVisit && !preview)) {
+    showFirst()
     return
   }
 

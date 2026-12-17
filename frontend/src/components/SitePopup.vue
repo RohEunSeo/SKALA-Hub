@@ -1,8 +1,9 @@
 <script setup>
 // 사이트 진입 시 뜨는 일회성 공지 팝업 - 내용은 config/sitePopup.js에서 관리
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { getSlackLoginUrl } from '../api/auth'
+import { isGoogleLinkedHere } from '../composables/useGoogleLogin'
 import { SITE_POPUP } from '../config/sitePopup'
 import { rememberAfterLogin } from '../utils/afterLogin'
 import { useAuthStore } from '../stores/auth'
@@ -25,6 +26,8 @@ const panelRef = ref(null)
 const PREVIEW_VARIANTS = ['loggedout', 'unlinked', 'linked']
 const previewParam = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('popupPreview') : null
 const preview = PREVIEW_VARIANTS.includes(previewParam) ? previewParam : null
+// ?popupPreview=survey | celebration 은 이어지는 순서까지 보는 미리보기 - 앞 팝업을 닫으면 진입 팝업도 뜬다
+const flowPreview = ['survey', 'celebration'].includes(previewParam)
 
 // 어떤 버전을 보여줄지: 로그인 전 → loggedOutVariant, 연동 완료 → linkedVariant, 그 외 → 기본
 const variant = computed(() => {
@@ -107,7 +110,7 @@ function closedThisSession(stage) {
 
 function close(stages = [currentStage()]) {
   visible.value = false
-  if (preview) return
+  if (preview || flowPreview) return
   try {
     stages.forEach((stage) => sessionStorage.setItem(closedKey(stage), '1'))
   } catch {
@@ -130,24 +133,27 @@ function dismissForDays() {
 }
 
 function handleKeydown(event) {
-  if (event.key === 'Escape') close()
+  // 떠 있을 때만 - 아니면 만족도 조사를 Esc로 닫는 순간 이 팝업까지 '닫음'으로 기록돼 안 뜬다
+  if (visible.value && !uiStore.surveyTurn && !uiStore.celebrationOpen && event.key === 'Escape') close()
 }
 
 // 기본은 로그인한 사람에게만. loggedOutVariant가 있으면 로그인 전 방문자에게도 띄운다 (구글 연동 캠페인 -
 // 한 번도 로그인 안 한 교육생이 가장 급하다). "보지 않음"을 눌렀거나 이 탭에서 이미 닫았으면 안 뜸.
-// linkedVariant가 있으면 연동 상태를 받아온 뒤에 띄운다 - 먼저 띄우면 연동한 사람에게도 "연동하세요"가 깜빡 보임
+// 연동한 사람에겐 안 띄운다 (linkedVariant 문구는 미리보기에서만 보임). 그래서 연동 상태를 받아온 뒤에 띄운다 - 먼저 띄우면 "연동하세요"가 깜빡 보임
 // (조회가 실패해도 기본 문구로는 띄운다)
 watch(
   () => authStore.isAuthenticated,
   async (loggedIn) => {
-    // 다른 팝업(예: ?popupPreview=survey)을 미리보는 중이면 비켜준다 - 공지 팝업도 같이 건너뛰게 자리만 차지
-    if (previewParam && !preview) {
+    // 순서와 상관없는 다른 미리보기 중이면 비켜준다 - 공지 팝업도 같이 건너뛰게 자리만 차지
+    if (previewParam && !preview && !flowPreview) {
       uiStore.popupShownThisVisit = true
       return
     }
     const active = SITE_POPUP.enabled && Date.now() < new Date(SITE_POPUP.campaignEndsAt).getTime()
-    const allowed = preview || (active && !isDismissed() && !closedThisSession(loggedIn ? 'in' : 'out'))
-    if (!allowed || (!loggedIn && !SITE_POPUP.loggedOutVariant)) {
+    const allowed = preview || flowPreview || (active && !isDismissed() && !closedThisSession(loggedIn ? 'in' : 'out'))
+    // 로그아웃 상태여도 이 브라우저에서 연동한 적이 있으면 안 띄운다
+    const linkedHere = !loggedIn && !preview && !flowPreview && isGoogleLinkedHere()
+    if (!allowed || linkedHere || (!loggedIn && !SITE_POPUP.loggedOutVariant)) {
       visible.value = false
       return
     }
@@ -156,7 +162,14 @@ watch(
     if (loggedIn && SITE_POPUP.linkedVariant) {
       await myPageStore.loadAccountLink()
       if (!authStore.isAuthenticated) return // 조회하는 사이 로그아웃한 경우
+      // 이미 연동한 사람에겐 띄우지 않는다 (미리보기 제외). 자리를 비워 만족도·공지 팝업이 평소대로 뜨게 한다
+      if (myPageStore.accountLink.googleLinked && !preview && !flowPreview) {
+        uiStore.popupShownThisVisit = false
+        visible.value = false
+        return
+      }
     }
+    await nextTick() // 뒤에 마운트되는 만족도 조사가 차례(surveyTurn)를 잡을 틈
     // 수료 축하 화면, 그 뒤에 이어지는 만족도 조사가 끝날 때까지 기다렸다가 띄운다 (겹쳐 뜨지 않게)
     if (uiStore.celebrationOpen || uiStore.surveyTurn) {
       await new Promise((resolve) => {
@@ -187,7 +200,7 @@ onUnmounted(() => {
 
 <template>
   <Teleport to="body">
-    <div v-if="visible" class="popup-overlay">
+    <div v-if="visible && !uiStore.surveyTurn && !uiStore.celebrationOpen" class="popup-overlay">
       <div ref="panelRef" class="popup-panel" role="dialog" aria-modal="true" :aria-label="popup.title">
         <button class="popup-close" aria-label="닫기" @click="close()">✕</button>
 
