@@ -6,7 +6,9 @@ import { useFoldersStore } from '../stores/folders'
 import { CATEGORIES } from '../constants/categories'
 
 // counts를 주면 스토어 대신 넘겨받은 목록 기준으로 동작 (AI 추천 탭용 - { all, [카테고리 value]: 개수 }, 상위 카테고리는 항상 전부 표시)
-const props = defineProps({ counts: { type: Object, default: null }, selected: { type: String, default: null } })
+const props = defineProps({ counts: { type: Object, default: null }, selected: { type: String, default: null },
+  // 칩 목록 - 기본은 피드 카테고리. 조언 화면은 자기 분류를 넘겨 같은 모양으로 쓴다
+  options: { type: Array, default: () => CATEGORIES } })
 const emit = defineEmits(['select'])
 const postsStore = usePostsStore()
 const foldersStore = useFoldersStore()
@@ -44,7 +46,7 @@ function select(value) {
     <div class="chip" :class="{ active: isActive(null) }" @click="select(null)">
       <span class="label">전체</span><span class="count">({{ countOf(null) }})</span>
     </div>
-    <div v-for="cat in CATEGORIES" :key="cat.value" class="chip" :class="{ active: isActive(cat.value) }" @click="select(cat.value)">
+    <div v-for="cat in options" :key="cat.value" class="chip" :class="{ active: isActive(cat.value) }" @click="select(cat.value)">
       <span class="label">{{ cat.shortLabel }}</span><span class="count">({{ countOf(cat.value) }})</span>
     </div>
   </nav>

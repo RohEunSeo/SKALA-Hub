@@ -21,6 +21,8 @@ export const useUiStore = defineStore('ui', () => {
   const announcementPopupOpen = ref(false)
   // 수료 축하 화면이 떠 있는지 - 떠 있는 동안 진입 팝업은 닫힐 때까지 기다리고, 공지·만족도 팝업은 비켜준다
   const celebrationOpen = ref(false)
+  // 축하 화면 바로 다음 차례로 만족도 조사가 예약됐거나 떠 있는 동안 true - 진입 팝업이 그 뒤로 기다린다
+  const surveyTurn = ref(false)
 
   function collapseSidebar() {
     sidebarCollapsed.value = true
@@ -36,6 +38,7 @@ export const useUiStore = defineStore('ui', () => {
     popupShownThisVisit,
     announcementPopupOpen,
     celebrationOpen,
+    surveyTurn,
     collapseSidebar,
     expandSidebar,
   }

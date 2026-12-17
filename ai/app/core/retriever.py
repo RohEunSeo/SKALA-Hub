@@ -89,7 +89,7 @@ SELECT * FROM (
            cur.stage, cur.sub_category,
            c.embedding <=> %(q)s::vector AS distance
     FROM post_chunks c
-    JOIN posts p ON p.id = c.post_id AND p.is_deleted = false
+    JOIN posts p ON p.id = c.post_id AND p.is_deleted = false AND p.source_channel_id <> 'C0BLU6KDEBA'
     LEFT JOIN curriculum_posts cur
            ON cur.post_id = c.post_id AND cur.is_excluded = false
     WHERE (%(category)s::varchar IS NULL OR p.category = %(category)s)

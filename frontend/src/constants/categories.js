@@ -51,3 +51,28 @@ export const CATEGORIES = [
     ],
   },
 ]
+
+// 공지 채널에서 복사해 온 글 전용 카테고리 - 홈 폴더/피드 필터에는 나오면 안 되므로 CATEGORIES에 넣지 않음.
+// 배지 표시와 관리자 수정 목록에서만 ALL_CATEGORIES로 사용
+export const ADVICE_CATEGORY = {
+  value: '교수님 조언',
+  label: '교수님 조언',
+  shortLabel: '교수님 조언',
+  icon: '💡',
+  color: '#E8A33D',
+}
+export const ALL_CATEGORIES = [...CATEGORIES, ADVICE_CATEGORY]
+
+// 조언 글의 원래 슬랙 채널 (사이드바 하위 메뉴 / 조언 화면 탭 / 카드 배지 공용)
+export const ADVICE_CHANNELS = [
+  { id: 'C0BE4P7Q61Z', icon: '📢', label: '교육생 전체공지' },
+  { id: 'C0BE3L96198', icon: '🏢', label: '판교캠퍼스 공지' },
+  { id: 'C0BLU6KDEBA', icon: '4️⃣', label: '4층 공지', fourthFloorOnly: true },
+]
+
+// 4층 공지는 4층(1~5반)과 관리자에게만 메뉴를 보여줌 - 화면 표시용이고 실제 차단은 백엔드 AdviceAccess
+export function visibleAdviceChannels(user, isAdmin) {
+  const n = Number(String(user?.classNum ?? '').replace(/[^0-9]/g, ''))
+  const fourthFloor = isAdmin || (n >= 1 && n <= 5)
+  return ADVICE_CHANNELS.filter((ch) => !ch.fourthFloorOnly || fourthFloor)
+}

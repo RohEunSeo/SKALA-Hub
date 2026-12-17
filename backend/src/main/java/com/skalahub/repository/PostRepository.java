@@ -13,9 +13,15 @@ import org.springframework.data.repository.query.Param;
 
 public interface PostRepository extends JpaRepository<Post, Long> {
 
+    // 정보공유 채널 글만 - 공지 채널에서 복사한 조언 글을 피드/통계/봇 댓글 대상에서 빼는 공통 조건
+    String NOT_FOURTH_FLOOR = " p.source_channel_id <> '" + Post.FOURTH_FLOOR_CHANNEL_ID + "') ";
+
+    String INFO_ONLY = " source_channel_id = '" + Post.INFO_CHANNEL_ID + "' ";
+
     Optional<Post> findBySlackTs(String slackTs);
 
     // 로컬 환경(FRONTEND_URL=localhost)에서 동기화되어 슬랙 알림이 보류된 게시글 - 관리자 모드 "대기" 목록
+    @Query(value = "SELECT * FROM posts WHERE pending_notification = true AND" + INFO_ONLY, nativeQuery = true)
     List<Post> findByPendingNotificationTrue();
 
     // 봇 댓글(성공/실패 마커)이 하나도 없고 pending 표시도 안 된, 조용히 누락된 게시글 감지용
@@ -26,6 +32,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             value = """
             SELECT * FROM posts p
             WHERE p.is_deleted = false
+              AND p.""" + INFO_ONLY + """
               AND p.pending_notification = false
               AND p.created_at >= :since
               AND p.created_at <= :graceCutoff
@@ -62,6 +69,14 @@ public interface PostRepository extends JpaRepository<Post, Long> {
               AND (CAST(:campusActive AS boolean) = false OR p.user_slack_id IN (:campusSlackIds))
               AND (CAST(:hasLink AS boolean) IS NULL OR CAST(:hasLink AS boolean) = false
                    OR p.attachments IS NOT NULL OR p.content ~ '<https?://')
+              AND (CAST(:fourthFloor AS boolean) = true OR""" + NOT_FOURTH_FLOOR + """
+              AND ((CAST(:advice AS boolean) = true
+                    AND NOT p.""" + INFO_ONLY + """
+                    AND (CAST(:channel AS varchar) IS NULL OR p.source_channel_id = CAST(:channel AS varchar)))
+                   OR (CAST(:advice AS boolean) = false
+                    AND (p.""" + INFO_ONLY + """
+                         OR (CAST(:hasLink AS boolean) IS DISTINCT FROM true
+                             AND (CAST(:keyword AS varchar) IS NOT NULL OR CAST(:author AS varchar) IS NOT NULL)))))
             ORDER BY
               CASE WHEN CAST(:sort AS varchar) = 'popular' THEN p.reaction_count END DESC NULLS LAST,
               CASE WHEN CAST(:sort AS varchar) = 'saved' THEN p.bookmark_count END DESC NULLS LAST,
@@ -82,6 +97,14 @@ public interface PostRepository extends JpaRepository<Post, Long> {
               AND (CAST(:campusActive AS boolean) = false OR p.user_slack_id IN (:campusSlackIds))
               AND (CAST(:hasLink AS boolean) IS NULL OR CAST(:hasLink AS boolean) = false
                    OR p.attachments IS NOT NULL OR p.content ~ '<https?://')
+              AND (CAST(:fourthFloor AS boolean) = true OR""" + NOT_FOURTH_FLOOR + """
+              AND ((CAST(:advice AS boolean) = true
+                    AND NOT p.""" + INFO_ONLY + """
+                    AND (CAST(:channel AS varchar) IS NULL OR p.source_channel_id = CAST(:channel AS varchar)))
+                   OR (CAST(:advice AS boolean) = false
+                    AND (p.""" + INFO_ONLY + """
+                         OR (CAST(:hasLink AS boolean) IS DISTINCT FROM true
+                             AND (CAST(:keyword AS varchar) IS NOT NULL OR CAST(:author AS varchar) IS NOT NULL)))))
             """,
             nativeQuery = true)
     Page<Post> search(
@@ -95,26 +118,30 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             @Param("campusSlackIds") List<String> campusSlackIds,
             @Param("hasLink") Boolean hasLink,
             @Param("sort") String sort,
+            @Param("advice") boolean advice,
+            @Param("channel") String channel,
+            @Param("fourthFloor") boolean fourthFloor,
             Pageable pageable);
 
-    @Query(value = "SELECT MAX(synced_at) FROM posts", nativeQuery = true)
+    @Query(value = "SELECT MAX(synced_at) FROM posts WHERE" + INFO_ONLY, nativeQuery = true)
     LocalDateTime findLastSyncedAt();
 
-    @Query(value = "SELECT count(*) FROM posts WHERE is_deleted = false AND created_at >= :from", nativeQuery = true)
+    @Query(value = "SELECT count(*) FROM posts WHERE is_deleted = false AND created_at >= :from AND" + INFO_ONLY, nativeQuery = true)
     long countCreatedSince(@Param("from") LocalDateTime from);
 
+    @Query(value = "SELECT count(*) FROM posts WHERE is_deleted = false AND" + INFO_ONLY, nativeQuery = true)
     long countByIsDeletedFalse();
 
     @Query(
             value =
-                    "SELECT category, count(*) FROM posts WHERE is_deleted = false AND category IS NOT NULL GROUP BY category",
+                    "SELECT category, count(*) FROM posts WHERE is_deleted = false AND category IS NOT NULL AND" + INFO_ONLY + "GROUP BY category",
             nativeQuery = true)
     List<Object[]> countByCategory();
 
     // 대시보드 게시글 기여도 히트맵 - 날짜별 게시글 수
     @Query(
             value =
-                    "SELECT DATE(created_at) AS d, count(*) FROM posts WHERE is_deleted = false AND created_at IS NOT NULL GROUP BY DATE(created_at)",
+                    "SELECT DATE(created_at) AS d, count(*) FROM posts WHERE is_deleted = false AND created_at IS NOT NULL AND" + INFO_ONLY + "GROUP BY DATE(created_at)",
             nativeQuery = true)
     List<Object[]> countByCreatedAtDate();
 
@@ -126,6 +153,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
               AND p.reaction_count > 0
               AND p.is_excluded_from_ranking = false
               AND p.category = :category
+              AND p.""" + INFO_ONLY + """
             ORDER BY p.reaction_count DESC
             LIMIT 3
             """,
@@ -135,24 +163,25 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     // 학습자료 하위 태그(영상/블로그·글/깃허브)별 게시글 수 - 사이드바 하위 카테고리 개수 표시용
     @Query(
             value =
-                    "SELECT tag, count(*) FROM posts, unnest(tags) AS tag WHERE is_deleted = false GROUP BY tag",
+                    "SELECT tag, count(*) FROM posts, unnest(tags) AS tag WHERE is_deleted = false AND" + INFO_ONLY + "GROUP BY tag",
             nativeQuery = true)
     List<Object[]> countByTag();
 
-    long countByUserSlackIdAndIsDeletedFalse(String userSlackId);
+    @Query(value = "SELECT count(*) FROM posts WHERE user_slack_id = :slackId AND is_deleted = false AND" + INFO_ONLY, nativeQuery = true)
+    long countByUserSlackIdAndIsDeletedFalse(@Param("slackId") String userSlackId);
 
     // 마이페이지 "내가 올린 글" - category/tag는 값이 없으면(null) 무시
     @Query(
             value = """
             SELECT * FROM posts p
-            WHERE p.user_slack_id = :slackId AND p.is_deleted = false
+            WHERE p.user_slack_id = :slackId AND p.is_deleted = false AND p.""" + INFO_ONLY + """
               AND (CAST(:category AS varchar) IS NULL OR p.category = CAST(:category AS varchar))
               AND (CAST(:tag AS varchar) IS NULL OR CAST(:tag AS varchar) = ANY(p.tags))
             ORDER BY p.created_at DESC
             """,
             countQuery = """
             SELECT count(*) FROM posts p
-            WHERE p.user_slack_id = :slackId AND p.is_deleted = false
+            WHERE p.user_slack_id = :slackId AND p.is_deleted = false AND p.""" + INFO_ONLY + """
               AND (CAST(:category AS varchar) IS NULL OR p.category = CAST(:category AS varchar))
               AND (CAST(:tag AS varchar) IS NULL OR CAST(:tag AS varchar) = ANY(p.tags))
             """,
@@ -164,20 +193,20 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             Pageable pageable);
 
     @Query(
-            value = "SELECT COALESCE(SUM(reaction_count), 0) FROM posts WHERE user_slack_id = :slackId AND is_deleted = false",
+            value = "SELECT COALESCE(SUM(reaction_count), 0) FROM posts WHERE user_slack_id = :slackId AND is_deleted = false AND" + INFO_ONLY,
             nativeQuery = true)
     long sumReactionsByUser(@Param("slackId") String slackId);
 
     // 마이페이지 카테고리 필터 탭의 "(N)" 표시용 - "내가 올린 글" 카테고리/태그별 개수
     @Query(
             value =
-                    "SELECT category, count(*) FROM posts WHERE user_slack_id = :slackId AND is_deleted = false AND category IS NOT NULL GROUP BY category",
+                    "SELECT category, count(*) FROM posts WHERE user_slack_id = :slackId AND is_deleted = false AND category IS NOT NULL AND" + INFO_ONLY + "GROUP BY category",
             nativeQuery = true)
     List<Object[]> countMyPostsByCategory(@Param("slackId") String slackId);
 
     @Query(
             value =
-                    "SELECT tag, count(*) FROM posts, unnest(tags) AS tag WHERE user_slack_id = :slackId AND is_deleted = false GROUP BY tag",
+                    "SELECT tag, count(*) FROM posts, unnest(tags) AS tag WHERE user_slack_id = :slackId AND is_deleted = false AND" + INFO_ONLY + "GROUP BY tag",
             nativeQuery = true)
     List<Object[]> countMyPostsByTag(@Param("slackId") String slackId);
 
@@ -228,6 +257,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             WHERE p.is_deleted = false
               AND p.reaction_count > 0
               AND p.is_excluded_from_ranking = false
+              AND p.""" + INFO_ONLY + """
               AND (CAST(:dateFrom AS timestamp) IS NULL OR p.created_at >= CAST(:dateFrom AS timestamp))
             ORDER BY p.reaction_count DESC
             LIMIT 3
@@ -243,6 +273,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             FROM posts p
             WHERE p.is_deleted = false
               AND p.is_excluded_from_ranking = false
+              AND p.""" + INFO_ONLY + """
               AND (CAST(:dateFrom AS timestamp) IS NULL OR p.created_at >= CAST(:dateFrom AS timestamp))
               AND EXISTS (
                   SELECT 1 FROM replies r
@@ -266,6 +297,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             JOIN bookmarks b ON b.post_id = p.id
             WHERE p.is_deleted = false
               AND p.is_excluded_from_ranking = false
+              AND p.""" + INFO_ONLY + """
               AND (CAST(:dateFrom AS timestamp) IS NULL OR p.created_at >= CAST(:dateFrom AS timestamp))
             GROUP BY p.id
             ORDER BY save_count DESC
@@ -276,20 +308,20 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
     // 관리자 - 미분류 게시글 (일괄 분류용 전체 목록 / 화면 표시용 페이지 목록)
     @Query(
-            value = "SELECT * FROM posts WHERE is_deleted = false AND (category IS NULL OR category = '') ORDER BY created_at DESC",
+            value = "SELECT * FROM posts WHERE is_deleted = false AND (category IS NULL OR category = '') AND" + INFO_ONLY + "ORDER BY created_at DESC",
             nativeQuery = true)
     List<Post> findAllUncategorized();
 
     @Query(
-            value = "SELECT * FROM posts WHERE is_deleted = false AND (category IS NULL OR category = '') ORDER BY created_at DESC",
-            countQuery = "SELECT count(*) FROM posts WHERE is_deleted = false AND (category IS NULL OR category = '')",
+            value = "SELECT * FROM posts WHERE is_deleted = false AND (category IS NULL OR category = '') AND" + INFO_ONLY + "ORDER BY created_at DESC",
+            countQuery = "SELECT count(*) FROM posts WHERE is_deleted = false AND (category IS NULL OR category = '') AND" + INFO_ONLY,
             nativeQuery = true)
     Page<Post> findUncategorized(Pageable pageable);
 
     // 관리자 - AI 제목이 아직 없는 게시글 (일괄 생성용)
-    @Query(value = "SELECT * FROM posts WHERE is_deleted = false AND ai_title IS NULL ORDER BY created_at DESC", nativeQuery = true)
+    @Query(value = "SELECT * FROM posts WHERE is_deleted = false AND ai_title IS NULL AND" + INFO_ONLY + "ORDER BY created_at DESC", nativeQuery = true)
     List<Post> findAllMissingAiTitle();
 
-    @Query(value = "SELECT count(*) FROM posts WHERE is_deleted = false AND ai_title IS NULL", nativeQuery = true)
+    @Query(value = "SELECT count(*) FROM posts WHERE is_deleted = false AND ai_title IS NULL AND" + INFO_ONLY, nativeQuery = true)
     long countMissingAiTitle();
 }

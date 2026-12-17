@@ -6,7 +6,7 @@ import { useAuthStore } from '../stores/auth'
 import { usePostsStore } from '../stores/posts'
 import { useMyPageStore } from '../stores/mypage'
 import { useUiStore } from '../stores/ui'
-import { CATEGORIES } from '../constants/categories'
+import { CATEGORIES, visibleAdviceChannels } from '../constants/categories'
 import InquiryModal from './InquiryModal.vue'
 import skLogo from '../assets/sk_logo.png'
 
@@ -81,6 +81,16 @@ function goFeedTab(tab) {
   router.push({ name: 'feed', query: { tab } })
 }
 
+// 조언 메뉴의 채널별 하위 메뉴 - 선택 채널은 ?channel= 쿼리로 AdviceView와 공유
+const adviceChannels = computed(() => visibleAdviceChannels(authStore.user, authStore.effectiveIsAdmin))
+function isActiveAdviceChannel(id) {
+  return route.name === 'advice' && route.query.channel === id
+}
+function goAdviceChannel(id) {
+  window.scrollTo({ top: 0, behavior: 'auto' })
+  router.push({ name: 'advice', query: { channel: id } })
+}
+
 const userInitial = computed(() => authStore.user?.name?.charAt(0) ?? '?')
 const userMeta = computed(() => {
   const user = authStore.user
@@ -119,6 +129,7 @@ function loadCollapsed() {
 
 const NAV_FEED_KEY = 'nav:feed'
 const NAV_MYPAGE_KEY = 'nav:mypage'
+const NAV_ADVICE_KEY = 'nav:advice'
 const collapsedCategories = ref(loadCollapsed())
 
 function isCollapsed(value) {
@@ -181,13 +192,13 @@ function handleLogout() {
           class="nav-item"
           :class="{ active: route.name === 'feed', 'has-toggle': authStore.isAuthenticated }"
         >
-          <span>📋 피드</span>
+          <span>📋 정보 공유</span>
           <button
             v-if="authStore.isAuthenticated"
             class="category-toggle"
             :class="{ collapsed: isCollapsed(NAV_FEED_KEY) }"
             :aria-expanded="!isCollapsed(NAV_FEED_KEY)"
-            :aria-label="`피드 하위 메뉴 ${isCollapsed(NAV_FEED_KEY) ? '펼치기' : '접기'}`"
+            :aria-label="`정보 공유 하위 메뉴 ${isCollapsed(NAV_FEED_KEY) ? '펼치기' : '접기'}`"
             @click.prevent.stop="toggleCategory(NAV_FEED_KEY)"
           >
             <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -208,6 +219,38 @@ function handleLogout() {
               <img v-if="item.logo" :src="item.logo" class="subitem-logo" alt="" />
               <template v-else>{{ item.icon }}</template>
               {{ item.label }}
+            </div>
+          </div>
+        </div>
+        <RouterLink
+          to="/advice"
+          class="nav-item"
+          :class="{ active: route.name === 'advice', 'has-toggle': authStore.isAuthenticated }"
+        >
+          <span>💡 교수님 조언</span>
+          <button
+            v-if="authStore.isAuthenticated"
+            class="category-toggle"
+            :class="{ collapsed: isCollapsed(NAV_ADVICE_KEY) }"
+            :aria-expanded="!isCollapsed(NAV_ADVICE_KEY)"
+            :aria-label="`교수님 조언 하위 메뉴 ${isCollapsed(NAV_ADVICE_KEY) ? '펼치기' : '접기'}`"
+            @click.prevent.stop="toggleCategory(NAV_ADVICE_KEY)"
+          >
+            <svg viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M3 4.5 6 7.5 9 4.5" />
+            </svg>
+          </button>
+        </RouterLink>
+        <div v-if="authStore.isAuthenticated" class="category-subs" :class="{ collapsed: isCollapsed(NAV_ADVICE_KEY) }">
+          <div class="category-subs-inner">
+            <div
+              v-for="ch in adviceChannels"
+              :key="ch.id"
+              class="category-subitem"
+              :class="{ active: isActiveAdviceChannel(ch.id) }"
+              @click="goAdviceChannel(ch.id)"
+            >
+              └ {{ ch.icon }} {{ ch.label }}
             </div>
           </div>
         </div>

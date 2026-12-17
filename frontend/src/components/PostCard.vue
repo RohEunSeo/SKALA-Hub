@@ -11,7 +11,7 @@ import { usePostsStore } from '../stores/posts'
 import { renderSlackText, highlightInHtml } from '../utils/renderSlackText'
 import { formatRelativeTime, formatDateTime } from '../utils/relativeTime'
 import { getFileIcon } from '../utils/fileIcon'
-import { CATEGORIES } from '../constants/categories'
+import { CATEGORIES, ALL_CATEGORIES, ADVICE_CHANNELS } from '../constants/categories'
 import CurriculumPicker from './CurriculumPicker.vue'
 
 const props = defineProps({
@@ -42,7 +42,10 @@ const replies = ref([])
 
 const apiBase = import.meta.env.VITE_API_BASE_URL
 
-const categoryInfo = computed(() => CATEGORIES.find((cat) => cat.value === localCategory.value))
+const channelInfo = computed(() => ADVICE_CHANNELS.find((ch) => ch.id === props.post.sourceChannelId))
+// 조언 전용 카테고리는 공지 채널에서 복사한 글에만 선택지로 보여줌
+const categoryChoices = computed(() => (props.post.sourceChannelId ? ALL_CATEGORIES : CATEGORIES))
+const categoryInfo = computed(() => ALL_CATEGORIES.find((cat) => cat.value === localCategory.value))
 const renderedContent = computed(() =>
   highlightInHtml(renderSlackText(props.post.content), props.highlightKeyword),
 )
@@ -181,7 +184,8 @@ async function saveCategory() {
 // /api/files/proxy는 인증이 필요한데 <img src>는 브라우저가 직접 요청해서 Authorization 헤더를
 // 못 붙이므로, 쿼리 파라미터로 토큰을 실어 보낸다 (JwtAuthFilter가 헤더 없으면 이 파라미터를 봐줌)
 function proxySrc(path) {
-  return authStore.token ? `${apiBase}${path}&token=${authStore.token}` : `${apiBase}${path}`
+  const separator = path.includes('?') ? '&' : '?'
+  return authStore.token ? `${apiBase}${path}${separator}token=${authStore.token}` : `${apiBase}${path}`
 }
 
 const lightboxIndex = ref(null)
@@ -334,6 +338,7 @@ async function saveCurriculum({ stage, subCategory }) {
     <div class="badges" @click.stop>
       <template v-if="!editingCategory">
         <span v-if="categoryInfo" class="badge category-badge">{{ categoryInfo.icon }} {{ categoryInfo.shortLabel }}</span>
+        <span v-if="channelInfo" class="badge tag-badge">{{ channelInfo.icon }} {{ channelInfo.label }}</span>
         <span v-for="postTag in localTags" :key="postTag" class="badge tag-badge">🏷️ {{ postTag }}</span>
         <span v-if="canEditCategory" class="ai-title-edit-icon" title="카테고리 수정" @click="startEditCategory">✏️</span>
       </template>
@@ -341,7 +346,7 @@ async function saveCurriculum({ stage, subCategory }) {
         <div class="control-row">
           <select v-model="categoryDraft" class="category-select" @change="onCategoryDraftChange">
             <option value="">미분류</option>
-            <option v-for="cat in CATEGORIES" :key="cat.value" :value="cat.value">{{ cat.label }}</option>
+            <option v-for="cat in categoryChoices" :key="cat.value" :value="cat.value">{{ cat.label }}</option>
           </select>
           <span class="ai-title-btn" :class="{ disabled: savingCategory }" @click="saveCategory">저장</span>
           <span class="ai-title-btn" @click="cancelEditCategory">취소</span>
@@ -409,9 +414,11 @@ async function saveCurriculum({ stage, subCategory }) {
 
     <div v-if="otherFiles.length" class="attached-files">
       <div v-for="file in otherFiles" :key="file.name" class="file-row">
-        {{ getFileIcon(file.filetype) }} {{ file.name }}
+        {{ getFileIcon(file.filetype) }}
+        <a v-if="file.proxyUrl" class="file-download" :href="proxySrc(file.proxyUrl)" download @click.stop>{{ file.name }}</a>
+        <template v-else>{{ file.name }}</template>
       </div>
-      <div class="file-notice">* 원본 파일은 슬랙에서 다운받아 주세요.</div>
+      <div v-if="otherFiles.some((file) => !file.proxyUrl)" class="file-notice">* 원본 파일은 슬랙에서 다운받아 주세요.</div>
     </div>
 
     <Teleport to="body">
@@ -1026,6 +1033,10 @@ async function saveCurriculum({ stage, subCategory }) {
 
 .lightbox-close:hover {
   background: rgba(255, 255, 255, 0.25);
+}
+
+.file-download {
+  color: #1264a3;
 }
 
 .attached-files {

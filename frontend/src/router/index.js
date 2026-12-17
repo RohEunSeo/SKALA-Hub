@@ -19,6 +19,7 @@ const router = createRouter({
       name: 'post-detail',
       component: () => import('../views/PostDetailView.vue'),
     },
+    { path: '/advice', name: 'advice', component: () => import('../views/AdviceView.vue') },
     { path: '/mypage', name: 'mypage', component: () => import('../views/MyPageView.vue') },
     { path: '/dashboard', name: 'dashboard', component: () => import('../views/DashboardView.vue') },
     { path: '/community', redirect: '/community/drive' },

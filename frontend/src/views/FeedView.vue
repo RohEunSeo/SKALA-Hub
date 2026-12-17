@@ -478,6 +478,11 @@ onUnmounted(() => window.removeEventListener('scroll', handleScrollForTopButton)
   <AppLayout :padding-top="65">
     <AuthRequired v-if="!authStore.isAuthenticated" message="피드를 보려면 SKALA 교육생 인증이 필요합니다" />
     <template v-else>
+      <header class="feed-header">
+        <h1 class="feed-title">📋 정보 공유</h1>
+        <p class="feed-desc">슬랙 정보공유 채널에 함께 나눠 주신 좋은 정보들을 모았습니다 🤝</p>
+      </header>
+
       <SearchBar @search="handleSearch" />
 
       <div class="feed-sticky-filters">
@@ -695,6 +700,23 @@ onUnmounted(() => window.removeEventListener('scroll', handleScrollForTopButton)
 </template>
 
 <style scoped>
+.feed-header {
+  margin-bottom: 18px;
+}
+
+.feed-title {
+  margin: 0 0 6px;
+  font-size: 26px;
+  color: #1a1a2e;
+}
+
+.feed-desc {
+  margin: 0;
+  font-size: 13px;
+  color: #636e72;
+  word-break: keep-all;
+}
+
 /* 탭+카테고리+층/기간+내 폴더까지 쌓이면 이 블록이 화면 높이의 상당 부분을 차지한다.
    상단에 고정(sticky)해두면 스크롤할 때마다 게시글을 가려버리므로 고정하지 않는다.
    페이지 맨 위에서만 보이다가 다른 콘텐츠처럼 함께 흘러가고, 필터를 다시 만지고 싶으면
