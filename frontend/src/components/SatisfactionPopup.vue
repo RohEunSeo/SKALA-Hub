@@ -187,7 +187,7 @@ onUnmounted(() => {
               </button>
             </div>
             <div class="sv-rating-label">
-              {{ shownRating ? RATING_LABELS[shownRating - 1] : '별점을 선택해 주십시오' }}
+              {{ shownRating ? RATING_LABELS[shownRating - 1] : '' }}
             </div>
 
             <!-- 별점을 고른 뒤에만 - 처음부터 질문이 잔뜩 보이면 부담된다 -->

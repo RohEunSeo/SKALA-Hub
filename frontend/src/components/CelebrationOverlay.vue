@@ -37,7 +37,7 @@ uiStore.celebrationOpen = visible.value
 
 // ── 색종이 / 박수 조각 ─────────────────────────────
 const CONFETTI_COLORS = ['#6c5ce7', '#4a3f8f', '#f6b93b', '#e01e5a', '#00b894', '#0984e3', '#fd79a8']
-const CLAP_EMOJIS = ['👏', '👏', '👏', '👏', '🎉', '🎓']
+const CLAP_EMOJIS = ['👏', '👏', '👏', '🎉', '🎓', '💜']
 // 박수 사이에 섞여 올라오는 로고 스티커 (흰 배경 카드 - 어두운 배경 위에서도 검정 글씨가 보이게)
 const LOGOS = [
   { src: skTextLogo, height: 40 },
@@ -49,9 +49,14 @@ const confetti = ref([])
 const claps = ref([])
 let seq = 0
 let logoTurn = 0
+// 떠오르는 한마디는 매번 다른 데서 시작해 차례대로 (같은 말이 연달아 안 나오게)
+let textTurn = Math.floor(Math.random() * CELEBRATION.floatingTexts.length)
+// 한마디 색은 차례대로 섞는다 (랜덤이면 같은 색이 연달아 나올 수 있음)
+const TEXT_COLORS = ['#6c5ce7', '#e01e5a', '#f39c12', '#00b894', '#0984e3', '#fd79a8', '#4a3f8f']
+let styleTurn = 0
 const rand = (min, max) => min + Math.random() * (max - min)
 
-function burst(confettiCount, clapCount, logoCount = 0) {
+function burst(confettiCount, clapCount, logoCount = 0, textCount = 0, sloganCount = 0) {
   if (reduceMotion) return
   const newConfetti = Array.from({ length: confettiCount }, () => ({
     id: ++seq,
@@ -88,20 +93,93 @@ function burst(confettiCount, clapCount, logoCount = 0) {
       tilt: rand(-12, 12),
     }
   })
+  // 한마디는 가장 천천히, 기울어진 채로 (읽을 시간이 있게)
+  const texts = CELEBRATION.floatingTexts
+  const newTexts = Array.from({ length: texts.length ? textCount : 0 }, () => ({
+    id: ++seq,
+    text: texts[textTurn++ % texts.length],
+    color: TEXT_COLORS[styleTurn++ % TEXT_COLORS.length],
+    left: rand(5, 70),
+    delay: rand(0.2, 2),
+    duration: rand(3.8, 4.6),
+    drift: rand(-20, 20),
+    tilt: rand(-10, 10),
+    size: rand(28, 35),
+  }))
+  // 수료식 슬로건 현수막 - 박수 이모지처럼 아래에서 떠오른다
+  const newSlogans = Array.from({ length: CELEBRATION.clapSlogan ? sloganCount : 0 }, () => ({
+    id: ++seq,
+    slogan: true,
+    left: rand(4, 66),
+    delay: rand(0, 0.8),
+    duration: rand(3.6, 4.4),
+    drift: rand(-30, 30),
+    tilt: rand(-8, 8),
+  }))
   confetti.value = [...confetti.value, ...newConfetti]
-  claps.value = [...claps.value, ...newClaps, ...newLogos]
+  claps.value = [...claps.value, ...newClaps, ...newLogos, ...newTexts, ...newSlogans]
   // 애니메이션이 끝난 조각은 치운다 (박수를 여러 번 눌러도 DOM이 쌓이지 않게)
-  const ids = new Set([...newConfetti, ...newClaps, ...newLogos].map((p) => p.id))
+  const ids = new Set([...newConfetti, ...newClaps, ...newLogos, ...newTexts, ...newSlogans].map((p) => p.id))
   setTimeout(() => {
     confetti.value = confetti.value.filter((p) => !ids.has(p.id))
     claps.value = claps.value.filter((p) => !ids.has(p.id))
-  }, 5500)
+  }, 7000)
 }
 
 const clapCount = ref(0)
+// 박수 한 번에 전부 쏟지 않는다. 가벼운 것(👏🎉💜)은 짧은 텀으로 자주,
+// 큰 것(현수막·한마디·로고)은 긴 텀으로 한 종류씩 차례대로 - 연타해도 같은 게 몰리지 않게
+const EMOJI_GAP_MS = 120
+const BIG_GAP_MS = 380
+const BIG_ORDER = ['slogan', 'text', 'logo', 'text']
+const LANES = [6, 58, 30, 68, 16, 46] // 화면 왼쪽부터 % - 연달아 나오는 큰 것끼리 멀리
+let bigTurn = 0
+let lastEmoji = 0
+let lastBig = 0
+
 function clap() {
   clapCount.value += 1
-  burst(25, 5, 1)
+  burst(12, 0) // 색종이는 누를 때마다
+  const now = Date.now()
+  if (now - lastEmoji >= EMOJI_GAP_MS) {
+    lastEmoji = now
+    const from = claps.value.length
+    burst(0, 2)
+    claps.value.slice(from).forEach((item) => {
+      item.delay = rand(0, 0.15)
+    })
+  }
+  if (now - lastBig >= BIG_GAP_MS) {
+    lastBig = now
+    const kind = BIG_ORDER[bigTurn % BIG_ORDER.length]
+    const lane = LANES[bigTurn % LANES.length]
+    bigTurn += 1
+    const from = claps.value.length
+    if (kind === 'logo') burst(0, 0, 1)
+    else if (kind === 'text') burst(0, 0, 0, 1)
+    else burst(0, 0, 0, 0, 1)
+    claps.value.slice(from).forEach((item) => {
+      item.left = lane
+      item.delay = 0
+    })
+  }
+}
+
+// 한마디용 글꼴(Google Fonts 개구체) - 축하 화면이 뜰 때만 불러온다. 못 불러오면 기본 글꼴로 보일 뿐
+// 박수 슬로건 배너용 Pretendard(수료식 현수막과 비슷한 굵은 산세리프)
+function loadFunFont() {
+  const fonts = {
+    'cb-fun-font': 'https://fonts.googleapis.com/css2?family=Gaegu:wght@700&display=swap',
+    'cb-slogan-font': 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css',
+  }
+  for (const [id, href] of Object.entries(fonts)) {
+    if (document.getElementById(id)) continue
+    const link = document.createElement('link')
+    link.id = id
+    link.rel = 'stylesheet'
+    link.href = href
+    document.head.appendChild(link)
+  }
 }
 
 function close() {
@@ -126,7 +204,10 @@ function handleKeydown(event) {
 
 onMounted(() => {
   document.addEventListener('keydown', handleKeydown)
-  if (visible.value) burst(80, 8, 2)
+  if (visible.value) {
+    loadFunFont()
+    burst(80, 8, 2, 3)
+  }
 })
 onUnmounted(() => {
   document.removeEventListener('keydown', handleKeydown)
@@ -171,6 +252,37 @@ onUnmounted(() => {
               ><img :src="c.logo.src" :style="{ height: `${c.logo.height}px` }" alt=""
             /></span>
             <span
+              v-else-if="c.slogan"
+              class="cb-clap cb-banner"
+              :style="{
+                left: `${c.left}%`,
+                animationDelay: `${c.delay}s`,
+                animationDuration: `${c.duration}s`,
+                '--drift': `${c.drift}px`,
+                '--tilt': `${c.tilt}deg`,
+              }"
+            >
+              <span class="cb-banner-line1">
+                <img :src="skalaWordmark" alt="" class="cb-banner-logo" />
+                <span>{{ CELEBRATION.clapSlogan.word }}</span>
+              </span>
+              <span class="cb-banner-line2">{{ CELEBRATION.clapSlogan.tagline }}</span>
+            </span>
+            <span
+              v-else-if="c.text"
+              class="cb-clap cb-text"
+              :style="{
+                left: `${c.left}%`,
+                color: c.color,
+                fontSize: `${c.size}px`,
+                animationDelay: `${c.delay}s`,
+                animationDuration: `${c.duration}s`,
+                '--drift': `${c.drift}px`,
+                '--tilt': `${c.tilt}deg`,
+              }"
+              >{{ c.text }}</span
+            >
+            <span
               v-else
               class="cb-clap"
               :style="{
@@ -186,7 +298,7 @@ onUnmounted(() => {
         </div>
 
         <div class="cb-card" role="dialog" aria-modal="true" :aria-label="CELEBRATION.title">
-          <div class="cb-emoji">{{ CELEBRATION.emoji }}</div>
+          <div v-if="CELEBRATION.emoji" class="cb-emoji">{{ CELEBRATION.emoji }}</div>
           <h2 class="cb-title">{{ CELEBRATION.title }}</h2>
           <p v-for="(line, i) in CELEBRATION.lines" :key="i" class="cb-line">{{ line }}</p>
           <p v-if="CELEBRATION.signature" class="cb-signature">{{ CELEBRATION.signature }}</p>
@@ -284,6 +396,18 @@ onUnmounted(() => {
   width: auto;
 }
 
+.cb-text {
+  font-family: 'Gaegu', 'Apple SD Gothic Neo', sans-serif;
+  font-weight: 700;
+  white-space: nowrap;
+  rotate: var(--tilt);
+  /* 흰 테두리를 그림자로 둘러 어두운 배경에서도 읽히게 */
+  text-shadow:
+    -2.5px 0 #fff, 2.5px 0 #fff, 0 -2.5px #fff, 0 2.5px #fff,
+    -1.8px -1.8px #fff, 1.8px -1.8px #fff, -1.8px 1.8px #fff, 1.8px 1.8px #fff,
+    0 4px 12px rgba(26, 26, 46, 0.35);
+}
+
 .cb-card {
   position: relative;
   width: 100%;
@@ -307,8 +431,40 @@ onUnmounted(() => {
   }
 }
 
+.cb-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 10px 16px 11px;
+  border-radius: 12px;
+  background: linear-gradient(110deg, #23308f 0%, #5b2a96 40%, #a2236f 72%, #e2412f 100%);
+  box-shadow: 0 6px 18px rgba(26, 26, 46, 0.3);
+  color: #ffffff;
+  white-space: nowrap;
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  rotate: var(--tilt);
+}
+
+.cb-banner-line1 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* 현수막처럼 검정 글자만 흰색으로 - invert로 뒤집은 뒤 hue-rotate로 K의 빨강은 되돌린다 */
+.cb-banner-logo {
+  height: 13px;
+  width: auto;
+  filter: invert(1) hue-rotate(180deg);
+}
+
 .cb-emoji {
-  font-size: 56px;
+  font-size: 40px;
   line-height: 1;
   animation: cb-bounce 1.4s ease-in-out infinite;
 }
