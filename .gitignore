@@ -73,3 +73,4 @@ video/
 
 # Cloud Run 배포용 환경변수 파일 (비밀값 포함 - 루트 .env에서 생성됨)
 deploy/*.env.yaml
+.dev-logs/

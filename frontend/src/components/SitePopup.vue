@@ -21,7 +21,10 @@ const panelRef = ref(null)
 
 // 로컬 개발 서버 전용 미리보기 - ?popupPreview=loggedout | unlinked | linked 로 로그인·연동 상태와 무관하게
 // 해당 버전을 띄운다 ("보지 않음"/"닫음" 기록도 무시). import.meta.env.DEV라 운영 빌드에서는 항상 null
-const preview = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('popupPreview') : null
+// (survey 등 다른 팝업용 값엔 반응하지 않는다)
+const PREVIEW_VARIANTS = ['loggedout', 'unlinked', 'linked']
+const previewParam = import.meta.env.DEV ? new URLSearchParams(window.location.search).get('popupPreview') : null
+const preview = PREVIEW_VARIANTS.includes(previewParam) ? previewParam : null
 
 // 어떤 버전을 보여줄지: 로그인 전 → loggedOutVariant, 연동 완료 → linkedVariant, 그 외 → 기본
 const variant = computed(() => {
@@ -137,6 +140,11 @@ function handleKeydown(event) {
 watch(
   () => authStore.isAuthenticated,
   async (loggedIn) => {
+    // 다른 팝업(예: ?popupPreview=survey)을 미리보는 중이면 비켜준다 - 공지 팝업도 같이 건너뛰게 자리만 차지
+    if (previewParam && !preview) {
+      uiStore.popupShownThisVisit = true
+      return
+    }
     const active = SITE_POPUP.enabled && Date.now() < new Date(SITE_POPUP.campaignEndsAt).getTime()
     const allowed = preview || (active && !isDismissed() && !closedThisSession(loggedIn ? 'in' : 'out'))
     if (!allowed || (!loggedIn && !SITE_POPUP.loggedOutVariant)) {
@@ -144,10 +152,24 @@ watch(
       return
     }
     // 조회를 기다리기 전에 먼저 표시 - 그 사이 공지 팝업이 먼저 떠버리지 않게
-    uiStore.sitePopupShown = true
+    uiStore.popupShownThisVisit = true
     if (loggedIn && SITE_POPUP.linkedVariant) {
       await myPageStore.loadAccountLink()
       if (!authStore.isAuthenticated) return // 조회하는 사이 로그아웃한 경우
+    }
+    // 수료 축하 화면이 떠 있으면 닫힐 때까지 기다렸다가 띄운다 (겹쳐 뜨지 않게)
+    if (uiStore.celebrationOpen) {
+      await new Promise((resolve) => {
+        const stop = watch(
+          () => uiStore.celebrationOpen,
+          (open) => {
+            if (!open) {
+              stop()
+              resolve()
+            }
+          },
+        )
+      })
     }
     visible.value = true
   },

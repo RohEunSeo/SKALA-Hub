@@ -4,7 +4,7 @@
 // 알림벨 배지만으로는 놓친다 - 챗봇 런처가 호버해야만 보여서 아무도 못 찾았던 것과 같은 문제다.
 // 기능을 새로 열 때처럼 꼭 알려야 하는 공지가 묻히면 안 된다.
 // 한 번 닫으면 그 공지는 다시 안 뜬다(서버 읽음 처리 + 브라우저 기록 둘 다).
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useNotificationsStore } from '../stores/notifications'
@@ -33,12 +33,17 @@ function remember(id) {
 // 안 읽은 공지 중 가장 최근 것 하나만. 여러 개를 쌓아 보여주면 아무것도 안 읽는다.
 const item = computed(() => {
   if (closed.value || !authStore.isAuthenticated) return null
-  // 이번 방문에 사이트 진입 팝업이 떴으면 공지 팝업은 건너뛴다 (연달아 두 개 뜨면 둘 다 안 읽음).
-  // 읽음 처리는 하지 않으니 다음 방문에 뜨고, 알림벨에서도 볼 수 있다.
-  if (uiStore.sitePopupShown) return null
+  // 이번 방문에 다른 팝업(진입 팝업·만족도 조사)이 이미 떴으면 공지 팝업은 건너뛴다 (연달아 두 개 뜨면 둘 다 안 읽음).
+  // 단 이미 열려 있는 공지는 그대로 둔다. 읽음 처리는 하지 않으니 다음 방문에 뜨고, 알림벨에서도 볼 수 있다.
+  if (uiStore.popupShownThisVisit && !uiStore.announcementPopupOpen) return null
+  if (uiStore.celebrationOpen) return null // 수료 축하 화면이 닫힌 뒤에
   const seen = seenIds()
   return notificationsStore.announcements.find((a) => !a.isRead && !seen.has(a.id)) ?? null
 })
+
+// 만족도 조사가 공지 위에 겹쳐 뜨지 않도록 열림 여부를 알려준다 (페이지 이동으로 이 컴포넌트가 내려가면 닫힌 것)
+watch(item, (value) => { uiStore.announcementPopupOpen = !!value }, { immediate: true })
+onBeforeUnmount(() => { uiStore.announcementPopupOpen = false })
 
 function close() {
   const id = item.value?.id

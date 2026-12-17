@@ -12,9 +12,15 @@ export const useUiStore = defineStore('ui', () => {
   // 사이드바가 피드 화면에서 값을 바꾸면 FeedView가 감시하다가 탭을 전환)
   const feedTab = ref('posts')
 
-  // 이번 방문에서 사이트 진입 팝업(SitePopup)이 떴는지 - 떴다면 공지 팝업(AnnouncementPopup)은 이번엔 건너뛴다.
-  // 로그인 직후 팝업 두 개가 연달아 뜨면 둘 다 안 읽고 닫는다. 공지는 다음 방문이나 알림벨에서 보면 된다.
-  const sitePopupShown = ref(false)
+  // 한 방문(페이지 로드)에 팝업은 하나만 - 팝업이 연달아 뜨면 둘 다 안 읽고 닫는다.
+  // 우선순위: 진입 팝업(SitePopup) > 공지 팝업(AnnouncementPopup) > 만족도 조사(SatisfactionPopup).
+  // 진입 팝업·만족도 조사는 띄울 때 이 값을 켜고, 공지·만족도 조사는 이 값이 켜져 있으면 건너뛴다
+  // (건너뛴 공지는 읽음 처리하지 않으니 다음 방문이나 알림벨에서 볼 수 있다)
+  const popupShownThisVisit = ref(false)
+  // 공지 팝업이 지금 열려 있는지 - 만족도 조사가 그 위에 겹쳐 뜨지 않게 (AnnouncementPopup이 갱신)
+  const announcementPopupOpen = ref(false)
+  // 수료 축하 화면이 떠 있는지 - 떠 있는 동안 진입 팝업은 닫힐 때까지 기다리고, 공지·만족도 팝업은 비켜준다
+  const celebrationOpen = ref(false)
 
   function collapseSidebar() {
     sidebarCollapsed.value = true
@@ -24,5 +30,13 @@ export const useUiStore = defineStore('ui', () => {
     sidebarCollapsed.value = false
   }
 
-  return { sidebarCollapsed, feedTab, sitePopupShown, collapseSidebar, expandSidebar }
+  return {
+    sidebarCollapsed,
+    feedTab,
+    popupShownThisVisit,
+    announcementPopupOpen,
+    celebrationOpen,
+    collapseSidebar,
+    expandSidebar,
+  }
 })
