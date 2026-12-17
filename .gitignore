@@ -74,3 +74,7 @@ video/
 # Cloud Run 배포용 환경변수 파일 (비밀값 포함 - 루트 .env에서 생성됨)
 deploy/*.env.yaml
 .dev-logs/
+
+# 로컬 전용 (개인 문서·에디터 설정) - 공개 저장소에 올리지 않음
+Claude outputs/
+.claude/settings.json

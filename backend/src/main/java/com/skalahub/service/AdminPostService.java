@@ -173,6 +173,9 @@ public class AdminPostService {
         Post post = postRepository
                 .findById(postId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "게시글을 찾을 수 없습니다"));
+        if (!post.isFromInfoChannel()) {
+            throw new IllegalStateException("공지 채널에서 복사한 글에는 봇 댓글을 보낼 수 없습니다");
+        }
         if (slackBotReplyService.isLocalFrontendUrl()) {
             throw new IllegalStateException("아직 FRONTEND_URL이 로컬 주소입니다 - 배포 환경에서 다시 시도해주세요");
         }

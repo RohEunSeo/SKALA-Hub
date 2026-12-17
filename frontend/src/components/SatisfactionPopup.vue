@@ -15,6 +15,8 @@ import { useToastStore } from '../stores/toast'
 import { useUiStore } from '../stores/ui'
 
 const SHOW_DELAY_MS = 4000
+// 수료 축하 화면을 닫은 뒤엔 거의 바로 (축하 화면이 사라지는 동안만 기다린다)
+const AFTER_CELEBRATION_MS = 400
 
 const RATING_LABELS = ['매우 불만족', '불만족', '보통', '만족', '매우 만족']
 
@@ -82,13 +84,47 @@ function writeFlag(storage, key) {
 const otherPopupActive = () => uiStore.popupShownThisVisit || uiStore.announcementPopupOpen || uiStore.celebrationOpen
 
 let timer = null
+let stopWaitingCelebration = null
+
+// 축하 화면이 떠 있는 동안 응답 여부를 미리 물어보고, 닫히는 순간 띄운다 (순서: 축하 → 만족도 → 진입 팝업)
+function showAfterCelebration() {
+  uiStore.surveyTurn = true
+  const eligible = preview === 'celebration' ? Promise.resolve(true) : fetchMySatisfaction()
+    .then(({ data }) => {
+      if (data.submitted) writeFlag(localStorage, doneKey())
+      return !data.submitted
+    })
+    .catch(() => false)
+  stopWaitingCelebration?.()
+  stopWaitingCelebration = watch(
+    () => uiStore.celebrationOpen,
+    (open) => {
+      if (open) return
+      stopWaitingCelebration?.()
+      clearTimeout(timer)
+      timer = setTimeout(async () => {
+        if (!(await eligible) || (!authStore.isAuthenticated && preview !== 'celebration') || uiStore.announcementPopupOpen) {
+          uiStore.surveyTurn = false
+          return
+        }
+        uiStore.popupShownThisVisit = true
+        visible.value = true
+      }, AFTER_CELEBRATION_MS)
+    },
+  )
+}
 
 async function maybeShow() {
   if (preview === 'survey') {
     visible.value = true
     return
   }
-  if (readFlag(localStorage, doneKey()) || readFlag(sessionStorage, closedKey())) return
+  const skipRecords = preview === 'celebration'
+  if (!skipRecords && (readFlag(localStorage, doneKey()) || readFlag(sessionStorage, closedKey()))) return
+  if (uiStore.celebrationOpen) {
+    showAfterCelebration()
+    return
+  }
 
   // 바로 띄우지 않고 잠깐 둘러본 뒤에. 그 사이 진입 팝업·공지 팝업이 떴으면 이번 방문은 양보
   timer = setTimeout(async () => {
@@ -139,12 +175,19 @@ watch(
   () => authStore.isAuthenticated,
   (loggedIn) => {
     clearTimeout(timer)
+    stopWaitingCelebration?.()
+    uiStore.surveyTurn = false
     // 미리보기는 로그인 여부와 무관하게 바로 띄운다 (모양·문구 확인용)
-    if (loggedIn || preview === 'survey') maybeShow()
+    if (loggedIn || preview === 'survey' || preview === 'celebration') maybeShow()
     else visible.value = false
   },
   { immediate: true },
 )
+
+// 만족도 조사가 닫히면 차례를 넘긴다
+watch(visible, (shown) => {
+  if (!shown) uiStore.surveyTurn = false
+})
 
 function handleKeydown(event) {
   if (visible.value && event.key === 'Escape') close()

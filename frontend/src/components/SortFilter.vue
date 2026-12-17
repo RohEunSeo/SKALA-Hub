@@ -5,7 +5,12 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { usePostsStore } from '../stores/posts'
 import { useAuthStore } from '../stores/auth'
 
+// modelValue를 넘기면 스토어 대신 그 값으로 동작 (조언 화면처럼 피드와 정렬 상태를 따로 두는 곳)
+const props = defineProps({ modelValue: { type: String, default: null } })
+const emit = defineEmits(['update:modelValue'])
 const postsStore = usePostsStore()
+const independent = computed(() => props.modelValue !== null)
+const sortValue = computed(() => props.modelValue ?? postsStore.sort)
 const authStore = useAuthStore()
 const isOpen = ref(false)
 
@@ -17,11 +22,11 @@ const SORTS = [
 ]
 
 // 일반 사용자에게는 이 옵션 자체가 DOM에 없음(v-if) - 관리자 + 링크 모음 탭일 때만 노출
-const showHiddenOption = computed(() => postsStore.hasLink && authStore.effectiveIsAdmin)
+const showHiddenOption = computed(() => !independent.value && postsStore.hasLink && authStore.effectiveIsAdmin)
 
 const currentLabel = computed(() => {
-  if (postsStore.showHiddenLinks) return '숨김'
-  return SORTS.find((opt) => opt.value === postsStore.sort)?.label ?? '최신순'
+  if (!independent.value && postsStore.showHiddenLinks) return '숨김'
+  return SORTS.find((opt) => opt.value === sortValue.value)?.label ?? '최신순'
 })
 
 function toggleOpen() {
@@ -30,6 +35,10 @@ function toggleOpen() {
 
 function select(value) {
   isOpen.value = false
+  if (independent.value) {
+    emit('update:modelValue', value)
+    return
+  }
   if (postsStore.showHiddenLinks) {
     postsStore.setShowHiddenLinks(false)
   }
@@ -61,7 +70,7 @@ onUnmounted(() => document.removeEventListener('click', closeDropdownOnOutsideCl
         v-for="opt in SORTS"
         :key="opt.value"
         class="sort-option"
-        :class="{ active: !postsStore.showHiddenLinks && postsStore.sort === opt.value }"
+        :class="{ active: (independent || !postsStore.showHiddenLinks) && sortValue === opt.value }"
         @click="select(opt.value)"
       >
         {{ opt.label }}

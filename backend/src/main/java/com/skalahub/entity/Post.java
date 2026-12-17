@@ -26,6 +26,22 @@ public class Post {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    // 정보공유 채널 id - posts.source_channel_id의 DB 기본값과 같음. 이 값이 아니면 다른 공지 채널에서
+    // 복사해 온 "교수님 조언" 글 (피드·통계·봇 댓글 대상에서 제외)
+    public static final String INFO_CHANNEL_ID = "C0BHGGH7PT3";
+
+    // 4층(1~5반) 전용 공지 채널 - 여기서 복사한 글은 4층 교육생과 관리자만 볼 수 있음 (AdviceAccess)
+    public static final String FOURTH_FLOOR_CHANNEL_ID = "C0BLU6KDEBA";
+
+    // 읽기 전용 - 동기화 insert는 DB 기본값(정보공유 채널)을 쓰고, 조언 글은 복사 스크립트가 직접 넣음
+    @Column(name = "source_channel_id", length = 20, insertable = false, updatable = false)
+    private String sourceChannelId;
+
+    // 새로 만든 엔티티는 아직 DB 기본값을 못 읽었으므로 null = 정보공유 채널
+    public boolean isFromInfoChannel() {
+        return sourceChannelId == null || INFO_CHANNEL_ID.equals(sourceChannelId);
+    }
+
     @Column(length = 50)
     private String slackTs;
 

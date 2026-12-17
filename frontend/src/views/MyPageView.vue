@@ -15,7 +15,7 @@ import { removeBookmark } from '../api/bookmarks'
 import { requestGoogleAuthCode } from '../utils/googleAuth'
 import { formatRelativeTime } from '../utils/relativeTime'
 import { stripSlackMarkdown } from '../utils/renderSlackText'
-import { CATEGORIES } from '../constants/categories'
+import { CATEGORIES, ALL_CATEGORIES } from '../constants/categories'
 
 // 마이페이지 카테고리 필터에는 상위 6개 카테고리만 노출하고, 하위 태그는 "학습자료"만 보여준다
 const FILTER_CATEGORIES = CATEGORIES.map((cat) =>
@@ -102,7 +102,7 @@ const categoryNavOpen = ref(false)
 
 // 게시글 카드 뱃지용 - 피드(PostCard)와 동일하게 카테고리 아이콘+라벨을 함께 보여준다
 function categoryInfo(value) {
-  return CATEGORIES.find((cat) => cat.value === value)
+  return ALL_CATEGORIES.find((cat) => cat.value === value)
 }
 
 // 모바일 드롭다운 트리거에 표시할 현재 선택 라벨
