@@ -25,13 +25,17 @@ export function rememberGoogleLinkedHere(linked) {
   }
 }
 
-function googleLoginProminent() {
-  if (Date.now() >= new Date(SLACK_DEACTIVATION_AT).getTime()) return true
+/** 이 브라우저에서 구글 연동이 확인된 적 있는지 (로그아웃 상태에서 쓰는 추정값) */
+export function isGoogleLinkedHere() {
   try {
     return localStorage.getItem(LINKED_HERE_KEY) === '1'
   } catch {
     return false
   }
+}
+
+function googleLoginProminent() {
+  return Date.now() >= new Date(SLACK_DEACTIVATION_AT).getTime() || isGoogleLinkedHere()
 }
 
 export function useGoogleLogin() {

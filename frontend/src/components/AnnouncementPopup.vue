@@ -37,6 +37,7 @@ const item = computed(() => {
   // 단 이미 열려 있는 공지는 그대로 둔다. 읽음 처리는 하지 않으니 다음 방문에 뜨고, 알림벨에서도 볼 수 있다.
   if (uiStore.popupShownThisVisit && !uiStore.announcementPopupOpen) return null
   if (uiStore.celebrationOpen) return null // 수료 축하 화면이 닫힌 뒤에
+  if (uiStore.surveyTurn) return null // 만족도 조사 차례가 먼저
   const seen = seenIds()
   return notificationsStore.announcements.find((a) => !a.isRead && !seen.has(a.id)) ?? null
 })

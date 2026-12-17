@@ -12,16 +12,16 @@ export const useUiStore = defineStore('ui', () => {
   // 사이드바가 피드 화면에서 값을 바꾸면 FeedView가 감시하다가 탭을 전환)
   const feedTab = ref('posts')
 
-  // 한 방문(페이지 로드)에 팝업은 하나만 - 팝업이 연달아 뜨면 둘 다 안 읽고 닫는다.
-  // 우선순위: 진입 팝업(SitePopup) > 공지 팝업(AnnouncementPopup) > 만족도 조사(SatisfactionPopup).
-  // 진입 팝업·만족도 조사는 띄울 때 이 값을 켜고, 공지·만족도 조사는 이 값이 켜져 있으면 건너뛴다
+  // 이번 방문(페이지 로드)에 진입 팝업이나 만족도 조사가 떴는지.
+  // 진입 팝업이 뜨는 방문엔 만족도 조사(미응답자) → 진입 팝업 순서로 둘 다 뜨고, 공지 팝업은 건너뛴다.
+  // 진입 팝업이 없는 방문엔 공지 팝업 > 만족도 조사 중 하나만 뜬다
   // (건너뛴 공지는 읽음 처리하지 않으니 다음 방문이나 알림벨에서 볼 수 있다)
   const popupShownThisVisit = ref(false)
   // 공지 팝업이 지금 열려 있는지 - 만족도 조사가 그 위에 겹쳐 뜨지 않게 (AnnouncementPopup이 갱신)
   const announcementPopupOpen = ref(false)
   // 수료 축하 화면이 떠 있는지 - 떠 있는 동안 진입 팝업은 닫힐 때까지 기다리고, 공지·만족도 팝업은 비켜준다
   const celebrationOpen = ref(false)
-  // 축하 화면 바로 다음 차례로 만족도 조사가 예약됐거나 떠 있는 동안 true - 진입 팝업이 그 뒤로 기다린다
+  // 진입 팝업 앞 차례로 만족도 조사가 예약됐거나 떠 있는 동안 true - 진입 팝업이 그 뒤로 기다린다
   const surveyTurn = ref(false)
 
   function collapseSidebar() {
