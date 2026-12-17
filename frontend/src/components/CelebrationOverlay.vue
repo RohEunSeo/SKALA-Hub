@@ -6,6 +6,8 @@
 // 떠 있는 동안 ui.celebrationOpen을 켜 두면 진입 팝업은 닫힐 때까지 기다리고, 공지·만족도 팝업은 이번엔 비켜준다.
 import { onMounted, onUnmounted, ref } from 'vue'
 import { CELEBRATION } from '../config/celebration'
+import skLogo from '../assets/sk_logo.png'
+import skalaWordmark from '../assets/SKALA 로고_black+red (2).png'
 import { useUiStore } from '../stores/ui'
 
 const uiStore = useUiStore()
@@ -35,7 +37,12 @@ uiStore.celebrationOpen = visible.value
 
 // ── 색종이 / 박수 조각 ─────────────────────────────
 const CONFETTI_COLORS = ['#6c5ce7', '#4a3f8f', '#f6b93b', '#e01e5a', '#00b894', '#0984e3', '#fd79a8']
-const CLAP_EMOJIS = ['👏', '👏', '👏', '👊', '🤜', '🤛', '🎉', '🎓']
+const CLAP_EMOJIS = ['👏', '👏', '👏', '👏', '🎉', '🎓']
+// 박수 사이에 섞여 올라오는 로고 스티커 (흰 배경 카드 - 어두운 배경 위에서도 검정 글씨가 보이게)
+const LOGOS = [
+  { src: skLogo, height: 34 },
+  { src: skalaWordmark, height: 26 },
+]
 const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 const confetti = ref([])
@@ -43,7 +50,7 @@ const claps = ref([])
 let seq = 0
 const rand = (min, max) => min + Math.random() * (max - min)
 
-function burst(confettiCount, clapCount) {
+function burst(confettiCount, clapCount, logoCount = 0) {
   if (reduceMotion) return
   const newConfetti = Array.from({ length: confettiCount }, () => ({
     id: ++seq,
@@ -66,10 +73,23 @@ function burst(confettiCount, clapCount) {
     size: rand(26, 44),
     drift: rand(-40, 40),
   }))
+  // 로고는 박수보다 천천히, 살짝 기울어진 채로 떠오른다
+  const newLogos = Array.from({ length: logoCount }, (_, i) => {
+    const logo = LOGOS[i % LOGOS.length]
+    return {
+      id: ++seq,
+      logo,
+      left: rand(8, 82),
+      delay: rand(0.1, 0.9),
+      duration: rand(3, 4),
+      drift: rand(-30, 30),
+      tilt: rand(-12, 12),
+    }
+  })
   confetti.value = [...confetti.value, ...newConfetti]
-  claps.value = [...claps.value, ...newClaps]
+  claps.value = [...claps.value, ...newClaps, ...newLogos]
   // 애니메이션이 끝난 조각은 치운다 (박수를 여러 번 눌러도 DOM이 쌓이지 않게)
-  const ids = new Set([...newConfetti, ...newClaps].map((p) => p.id))
+  const ids = new Set([...newConfetti, ...newClaps, ...newLogos].map((p) => p.id))
   setTimeout(() => {
     confetti.value = confetti.value.filter((p) => !ids.has(p.id))
     claps.value = claps.value.filter((p) => !ids.has(p.id))
@@ -79,7 +99,7 @@ function burst(confettiCount, clapCount) {
 const clapCount = ref(0)
 function clap() {
   clapCount.value += 1
-  burst(40, 14)
+  burst(40, 14, 2)
 }
 
 function close() {
@@ -104,7 +124,7 @@ function handleKeydown(event) {
 
 onMounted(() => {
   document.addEventListener('keydown', handleKeydown)
-  if (visible.value) burst(140, 22)
+  if (visible.value) burst(140, 22, 4)
 })
 onUnmounted(() => {
   document.removeEventListener('keydown', handleKeydown)
@@ -135,19 +155,32 @@ onUnmounted(() => {
             }"
           ></span>
           <!-- 박수 이모지 (아래에서 위로) -->
-          <span
-            v-for="c in claps"
-            :key="c.id"
-            class="cb-clap"
-            :style="{
-              left: `${c.left}%`,
-              fontSize: `${c.size}px`,
-              animationDelay: `${c.delay}s`,
-              animationDuration: `${c.duration}s`,
-              '--drift': `${c.drift}px`,
-            }"
-            >{{ c.emoji }}</span
-          >
+          <template v-for="c in claps" :key="c.id">
+            <span
+              v-if="c.logo"
+              class="cb-clap cb-logo"
+              :style="{
+                left: `${c.left}%`,
+                animationDelay: `${c.delay}s`,
+                animationDuration: `${c.duration}s`,
+                '--drift': `${c.drift}px`,
+                '--tilt': `${c.tilt}deg`,
+              }"
+              ><img :src="c.logo.src" :style="{ height: `${c.logo.height}px` }" alt=""
+            /></span>
+            <span
+              v-else
+              class="cb-clap"
+              :style="{
+                left: `${c.left}%`,
+                fontSize: `${c.size}px`,
+                animationDelay: `${c.delay}s`,
+                animationDuration: `${c.duration}s`,
+                '--drift': `${c.drift}px`,
+              }"
+              >{{ c.emoji }}</span
+            >
+          </template>
         </div>
 
         <div class="cb-card" role="dialog" aria-modal="true" :aria-label="CELEBRATION.title">
@@ -233,6 +266,20 @@ onUnmounted(() => {
     opacity: 0;
     transform: translate3d(var(--drift), -75vh, 0) scale(1);
   }
+}
+
+.cb-logo {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 6px 18px rgba(26, 26, 46, 0.25);
+  line-height: 0;
+  rotate: var(--tilt);
+}
+
+.cb-logo img {
+  display: block;
+  width: auto;
 }
 
 .cb-card {
