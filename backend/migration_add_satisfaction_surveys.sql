@@ -12,3 +12,7 @@ CREATE TABLE IF NOT EXISTS satisfaction_surveys (
 
 -- 관리자 화면 최신순 목록용
 CREATE INDEX IF NOT EXISTS idx_satisfaction_surveys_created_at ON satisfaction_surveys (created_at DESC);
+
+-- 다른 테이블과 같이 RLS 켜기 - Supabase 공개 키(anon)로 직접 읽고 쓰지 못하게.
+-- 백엔드는 postgres 계정으로 붙어 RLS를 우회하므로 기능에는 영향 없음
+ALTER TABLE public.satisfaction_surveys ENABLE ROW LEVEL SECURITY;

@@ -6,7 +6,7 @@
 // 떠 있는 동안 ui.celebrationOpen을 켜 두면 진입 팝업은 닫힐 때까지 기다리고, 공지·만족도 팝업은 이번엔 비켜준다.
 import { onMounted, onUnmounted, ref } from 'vue'
 import { CELEBRATION } from '../config/celebration'
-import skLogo from '../assets/sk_logo.png'
+import skTextLogo from '../assets/sk_text+logo.png'
 import skalaWordmark from '../assets/SKALA 로고_black+red (2).png'
 import { useUiStore } from '../stores/ui'
 
@@ -40,7 +40,7 @@ const CONFETTI_COLORS = ['#6c5ce7', '#4a3f8f', '#f6b93b', '#e01e5a', '#00b894', 
 const CLAP_EMOJIS = ['👏', '👏', '👏', '👏', '🎉', '🎓']
 // 박수 사이에 섞여 올라오는 로고 스티커 (흰 배경 카드 - 어두운 배경 위에서도 검정 글씨가 보이게)
 const LOGOS = [
-  { src: skLogo, height: 34 },
+  { src: skTextLogo, height: 40 },
   { src: skalaWordmark, height: 26 },
 ]
 const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -48,6 +48,7 @@ const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').mat
 const confetti = ref([])
 const claps = ref([])
 let seq = 0
+let logoTurn = 0
 const rand = (min, max) => min + Math.random() * (max - min)
 
 function burst(confettiCount, clapCount, logoCount = 0) {
@@ -56,8 +57,8 @@ function burst(confettiCount, clapCount, logoCount = 0) {
     id: ++seq,
     left: rand(0, 100),
     color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
-    delay: rand(0, 0.8),
-    duration: rand(2.6, 4.2),
+    delay: rand(0, 1.4),
+    duration: rand(2.8, 4.4),
     drift: rand(-80, 80),
     spin: rand(360, 1080) * (Math.random() < 0.5 ? -1 : 1),
     width: rand(6, 11),
@@ -68,19 +69,20 @@ function burst(confettiCount, clapCount, logoCount = 0) {
     id: ++seq,
     emoji: CLAP_EMOJIS[Math.floor(Math.random() * CLAP_EMOJIS.length)],
     left: rand(5, 95),
-    delay: rand(0, 0.7),
-    duration: rand(2.2, 3.4),
-    size: rand(26, 44),
+    delay: rand(0, 1.6),
+    duration: rand(2.6, 3.6),
+    size: rand(24, 34),
     drift: rand(-40, 40),
   }))
   // 로고는 박수보다 천천히, 살짝 기울어진 채로 떠오른다
-  const newLogos = Array.from({ length: logoCount }, (_, i) => {
-    const logo = LOGOS[i % LOGOS.length]
+  const newLogos = Array.from({ length: logoCount }, () => {
+    // 버스트가 바뀌어도 순번을 이어가며 번갈아 (박수 한 번에 1개씩이어도 두 로고가 교대로 나오게)
+    const logo = LOGOS[logoTurn++ % LOGOS.length]
     return {
       id: ++seq,
       logo,
       left: rand(8, 82),
-      delay: rand(0.1, 0.9),
+      delay: rand(0.3, 1.8),
       duration: rand(3, 4),
       drift: rand(-30, 30),
       tilt: rand(-12, 12),
@@ -99,7 +101,7 @@ function burst(confettiCount, clapCount, logoCount = 0) {
 const clapCount = ref(0)
 function clap() {
   clapCount.value += 1
-  burst(40, 14, 2)
+  burst(25, 5, 1)
 }
 
 function close() {
@@ -124,7 +126,7 @@ function handleKeydown(event) {
 
 onMounted(() => {
   document.addEventListener('keydown', handleKeydown)
-  if (visible.value) burst(140, 22, 4)
+  if (visible.value) burst(80, 8, 2)
 })
 onUnmounted(() => {
   document.removeEventListener('keydown', handleKeydown)
