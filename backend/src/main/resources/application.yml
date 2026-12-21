@@ -64,7 +64,9 @@ jwt:
 ai:
   api-base-url: ${AI_API_BASE_URL:}
 
-# 구글 계정 연동/로그인 - 팝업 코드플로우(Google Identity Services)라 redirect-uri 불필요
+# 구글 계정 연동/로그인 - 기본은 팝업 코드플로우(Google Identity Services)라 redirect-uri 불필요.
+# 팝업이 막힌 사람용 "이동했다가 돌아오기" 방식은 {app.frontend-url}/auth/google/callback 을 쓰며,
+# 이 주소를 구글 콘솔(OAuth 클라이언트)의 승인된 리디렉션 URI에 등록해야 한다
 google:
   client-id: ${GOOGLE_CLIENT_ID}
   client-secret: ${GOOGLE_CLIENT_SECRET}

@@ -66,8 +66,8 @@ export const useMyPageStore = defineStore('mypage', () => {
   }
 
   // 구글 계정 연동 - 호출부(팝업)에서 받은 인가 코드를 그대로 전달, 실패 시 에러를 그대로 던져 화면에서 처리
-  async function linkGoogle(code) {
-    const { data } = await linkGoogleAccount(code)
+  async function linkGoogle(code, redirectUri) {
+    const { data } = await linkGoogleAccount(code, redirectUri)
     accountLink.value = data
     accountLinkStatus.value = 'loaded'
     rememberGoogleLinkedHere(data.googleLinked)

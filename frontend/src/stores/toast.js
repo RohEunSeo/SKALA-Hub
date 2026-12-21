@@ -8,11 +8,14 @@ export const useToastStore = defineStore('toast', () => {
   const actionFn = ref(null)
   const visible = ref(false)
   const type = ref('default')
+  // 오류 카드용 버튼 목록 [{ label, onClick, primary }]
+  const actions = ref([])
   let hideTimer = null
 
-  function show(newMessage, { actionLabel: label = '', onAction = null, duration = 4000, type: toastType = 'default' } = {}) {
+  function show(newMessage, { actionLabel: label = '', onAction = null, duration = 4000, type: toastType = 'default', actions: buttons = [] } = {}) {
     message.value = newMessage
     type.value = toastType
+    actions.value = buttons
     actionLabel.value = label
     actionFn.value = onAction
     visible.value = true
@@ -29,5 +32,5 @@ export const useToastStore = defineStore('toast', () => {
     hide()
   }
 
-  return { message, actionLabel, visible, type, show, hide, triggerAction }
+  return { message, actionLabel, visible, type, actions, show, hide, triggerAction }
 })

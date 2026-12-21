@@ -36,20 +36,24 @@ public class GoogleAuthService {
 
     private final String clientId;
     private final String clientSecret;
+    // "이동했다가 돌아오기" 방식에서 구글이 돌려보내는 프론트 주소 - 이 한 값만 허용한다 (구글 콘솔에도 같은 주소 등록)
+    private final String allowedRedirectUri;
 
     public GoogleAuthService(
             UserRepository userRepository,
             @Value("${google.client-id}") String clientId,
-            @Value("${google.client-secret}") String clientSecret) {
+            @Value("${google.client-secret}") String clientSecret,
+            @Value("${app.frontend-url}") String frontendUrl) {
         this.userRepository = userRepository;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
+        this.allowedRedirectUri = frontendUrl.replaceAll("/+$", "") + "/auth/google/callback";
     }
 
     // 구글 로그인 (연동된 계정만 가능) - 없으면 GoogleNotLinkedException
     @Transactional
-    public User loginWithCode(String code) {
-        GoogleUser googleUser = exchangeCode(code);
+    public User loginWithCode(String code, String redirectUri) {
+        GoogleUser googleUser = exchangeCode(code, redirectUri);
         User user = userRepository
                 .findByGoogleId(googleUser.sub())
                 .orElseThrow(GoogleNotLinkedException::new);
@@ -59,8 +63,8 @@ public class GoogleAuthService {
 
     // 이미 Slack으로 로그인된 유저가 마이페이지에서 구글 계정을 연동
     @Transactional
-    public AccountLinkResponse linkAccount(String slackId, String code) {
-        GoogleUser googleUser = exchangeCode(code);
+    public AccountLinkResponse linkAccount(String slackId, String code, String redirectUri) {
+        GoogleUser googleUser = exchangeCode(code, redirectUri);
         Optional<User> existing = userRepository.findByGoogleId(googleUser.sub());
         if (existing.isPresent() && !existing.get().getSlackId().equals(slackId)) {
             throw new GoogleAlreadyLinkedException();
@@ -127,14 +131,27 @@ public class GoogleAuthService {
                 content, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
     }
 
-    // 팝업 코드플로우 전용: redirect_uri=postmessage (실제 URI 아닌 구글 예약값)
-    private GoogleUser exchangeCode(String code) {
+    // 팝업 코드플로우는 redirect_uri=postmessage (실제 URI 아닌 구글 예약값),
+    // "이동했다가 돌아오기" 방식은 인가 요청 때 쓴 돌아올 주소와 똑같아야 구글이 코드를 교환해 준다.
+    // 임의 주소를 받지 않도록 허용한 주소(allowedRedirectUri)와 다르면 거절한다.
+    private String resolveRedirectUri(String redirectUri) {
+        if (redirectUri == null || redirectUri.isBlank()) {
+            return "postmessage";
+        }
+        if (!redirectUri.equals(allowedRedirectUri)) {
+            log.warn("허용되지 않은 구글 redirect_uri: {}", redirectUri);
+            throw new GoogleOAuthFailedException();
+        }
+        return redirectUri;
+    }
+
+    private GoogleUser exchangeCode(String code, String redirectUri) {
         MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
         form.add("client_id", clientId);
         form.add("client_secret", clientSecret);
         form.add("code", code);
         form.add("grant_type", "authorization_code");
-        form.add("redirect_uri", "postmessage");
+        form.add("redirect_uri", resolveRedirectUri(redirectUri));
 
         JsonNode tokenResponse;
         try {
