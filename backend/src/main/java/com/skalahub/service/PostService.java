@@ -53,6 +53,7 @@ public class PostService {
     private final UserRepository userRepository;
     private final LinkPreviewRepository linkPreviewRepository;
     private final AdviceAccess adviceAccess;
+    private final PostFileIndex postFileIndex;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     private final String channelId;
@@ -64,6 +65,7 @@ public class PostService {
             UserRepository userRepository,
             LinkPreviewRepository linkPreviewRepository,
             AdviceAccess adviceAccess,
+            PostFileIndex postFileIndex,
             @Value("${slack.channel-id}") String channelId,
             @Value("${slack.workspace-url}") String workspaceUrl) {
         this.postRepository = postRepository;
@@ -71,6 +73,7 @@ public class PostService {
         this.userRepository = userRepository;
         this.linkPreviewRepository = linkPreviewRepository;
         this.adviceAccess = adviceAccess;
+        this.postFileIndex = postFileIndex;
         this.channelId = channelId;
         this.workspaceUrl = workspaceUrl;
     }
@@ -489,9 +492,13 @@ public class PostService {
             String urlPrivate = node.path("url_private").asString(null);
             // 조언 글 첨부는 슬랙이 아니라 우리 DB(advice_files)에 있음 - 이미지가 아니어도 내려받을 수 있음
             String storedId = node.path("stored_id").asString(null);
+            // 정보 공유 글 첨부는 Storage로 옮겨 둔 것(post_files)이 있으면 그걸로 - 슬랙 계정이 막혀도 열리고, 이미지가 아니어도 내려받을 수 있음
+            Long postFileId = postFileIndex.find(node.path("id").asString(null));
             String proxyUrl = storedId != null
                     ? "/api/files/advice/" + storedId
-                    : isImage && urlPrivate != null ? buildProxyUrl(urlPrivate) : null;
+                    : postFileId != null
+                            ? "/api/files/post/" + postFileId
+                            : isImage && urlPrivate != null ? buildProxyUrl(urlPrivate) : null;
             files.add(new FileAttachmentDto(
                     node.path("name").asString(node.path("title").asString("파일")),
                     node.path("filetype").asString(null),

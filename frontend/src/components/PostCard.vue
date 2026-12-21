@@ -418,7 +418,7 @@ async function saveCurriculum({ stage, subCategory }) {
         <a v-if="file.proxyUrl" class="file-download" :href="proxySrc(file.proxyUrl)" download @click.stop>{{ file.name }}</a>
         <template v-else>{{ file.name }}</template>
       </div>
-      <div v-if="otherFiles.some((file) => !file.proxyUrl)" class="file-notice">* 원본 파일은 슬랙에서 다운받아 주세요.</div>
+      <div v-if="otherFiles.some((file) => !file.proxyUrl)" class="file-notice">* 이 파일은 용량 등의 이유로 사이트에서 내려받을 수 없습니다.</div>
     </div>
 
     <Teleport to="body">
