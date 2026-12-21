@@ -40,8 +40,14 @@ public class PostFileIndex {
             @Value("${supabase.url:}") String supabaseUrl,
             @Value("${supabase.service-role-key:}") String serviceRoleKey) {
         this.jdbcTemplate = jdbcTemplate;
-        this.supabaseUrl = supabaseUrl.replaceAll("/+$", "");
-        this.serviceRoleKey = serviceRoleKey;
+        this.supabaseUrl = cleanEnv(supabaseUrl).replaceAll("/+$", "");
+        this.serviceRoleKey = cleanEnv(serviceRoleKey);
+    }
+
+    /** 환경변수를 복사해 붙일 때 딸려 오기 쉬운 눈에 안 보이는 글자(줄바꿈·공백·따옴표)를 지운다.
+     *  HTTP 헤더·주소에 줄바꿈이 있으면 JDK가 IllegalArgumentException으로 거절하기 때문 (PostFileController도 같이 쓴다) */
+    public static String cleanEnv(String value) {
+        return value == null ? "" : value.replaceAll("[\\s\"']", "");
     }
 
     /** 옮겨 둔 파일이면 post_files.id, 아니면 null (보관함이 안 열리면 항상 null → 슬랙 프록시 방식) */
