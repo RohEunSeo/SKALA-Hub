@@ -1,4 +1,5 @@
-// 4층 공지 채널에서 복사한 글의 열람 권한 - 4층(1~5반) 교육생과 관리자만.
+// 4층 공지 채널에서 복사한 글의 열람 권한.
+// 2026-12-21부터 전체 공개(FOURTH_FLOOR_PUBLIC). 다시 4층(1~5반) 교육생과 관리자만 보게 하려면 false로.
 // 목록·검색·상세·저장한 글·첨부파일이 모두 이 한 곳을 거친다
 package com.skalahub.service;
 
@@ -12,6 +13,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class AdviceAccess {
 
+    private static final boolean FOURTH_FLOOR_PUBLIC = true;
+
     private final UserRepository userRepository;
 
     public AdviceAccess(UserRepository userRepository) {
@@ -19,6 +22,9 @@ public class AdviceAccess {
     }
 
     public boolean canViewFourthFloor() {
+        if (FOURTH_FLOOR_PUBLIC) {
+            return true;
+        }
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) {
             return false;

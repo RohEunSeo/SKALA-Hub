@@ -70,8 +70,12 @@ export const ADVICE_CHANNELS = [
   { id: 'C0BLU6KDEBA', icon: '4️⃣', label: '4층 공지', fourthFloorOnly: true },
 ]
 
-// 4층 공지는 4층(1~5반)과 관리자에게만 메뉴를 보여줌 - 화면 표시용이고 실제 차단은 백엔드 AdviceAccess
+// 4층 공지 메뉴를 전체에게 보여줄지 (2026-12-21 공개). false로 바꾸면 4층(1~5반)과 관리자에게만 보임.
+// 화면 표시용이고 실제 차단은 백엔드 AdviceAccess(FOURTH_FLOOR_PUBLIC) - 둘을 같이 바꿀 것
+const FOURTH_FLOOR_PUBLIC = true
+
 export function visibleAdviceChannels(user, isAdmin) {
+  if (FOURTH_FLOOR_PUBLIC) return ADVICE_CHANNELS
   const n = Number(String(user?.classNum ?? '').replace(/[^0-9]/g, ''))
   const fourthFloor = isAdmin || (n >= 1 && n <= 5)
   return ADVICE_CHANNELS.filter((ch) => !ch.fourthFloorOnly || fourthFloor)

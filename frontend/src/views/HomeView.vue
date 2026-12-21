@@ -24,6 +24,8 @@ import { stripSlackMarkdown } from '../utils/renderSlackText'
 import FolderCard from '../components/FolderCard.vue'
 import { folderTextColor } from '../utils/folderColors'
 import { CATEGORIES } from '../constants/categories'
+import { CELEBRATION } from '../config/celebration'
+import { useUiStore } from '../stores/ui'
 
 const AUTO_SLIDE_MS = 4000
 
@@ -45,6 +47,7 @@ const authStore = useAuthStore()
 const postsStore = usePostsStore()
 const homeStore = useHomeStore()
 const toastStore = useToastStore()
+const uiStore = useUiStore()
 const { summary, summaryError, leaderboard, leaderboardLoading, leaderboardError, leaderboardPeriod } =
   storeToRefs(homeStore)
 
@@ -258,9 +261,9 @@ onUnmounted(() => {
     <span class="slogan">슬랙 정보공유 채널, 카테고리별로 찾고 저장하세요 🔖</span>
 
     <div v-if="summary" class="stat-pills">
-      <div v-if="authStore.isAuthenticated && authStore.user?.cohort" class="pill">
-        🎓 SKALA {{ authStore.user.cohort }} <strong>{{ summary.cohortDay }}일째 ({{ summary.cohortWeek }}주차)</strong>
-      </div>
+      <button type="button" class="pill pill-action pill-celebrate" @click="uiStore.celebrationOpen = true">
+        {{ CELEBRATION.reopenLabel }} <strong>👏 ›</strong>
+      </button>
       <div class="pill pill-action" @click="goToTodayFeed">📬 오늘 새 글 <strong>{{ summary.todayNewPostCount ?? 0 }}개</strong> ›</div>
       <div class="pill pill-action" @click="goToAllFeed">📝 전체 게시글 <strong>{{ summary.totalPostCount ?? 0 }}개</strong> ›</div>
       <div class="pill">👥 함께하는 교육생 <strong>{{ summary.userCount ?? 0 }}명</strong></div>
@@ -561,6 +564,13 @@ onUnmounted(() => {
   font-size: 13px;
   color: #1a1a2e;
   box-shadow: 0 2px 8px rgba(26, 26, 46, 0.05);
+}
+
+/* 수료 축하 다시 열기 - 버튼이라 기본 테두리·글꼴만 지워서 옆 칩(.pill-action)과 똑같이 보이게 */
+button.pill-celebrate {
+  border: 0;
+  font-family: inherit;
+  line-height: inherit;
 }
 
 .pill strong {

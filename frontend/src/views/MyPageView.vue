@@ -12,7 +12,7 @@ import { useBookmarksStore } from '../stores/bookmarks'
 import { useMyPageStore } from '../stores/mypage'
 import { useToastStore } from '../stores/toast'
 import { removeBookmark } from '../api/bookmarks'
-import { requestGoogleAuthCode } from '../utils/googleAuth'
+import { googleErrorMessage, googleErrorOptions, requestGoogleAuthCode } from '../utils/googleAuth'
 import { formatRelativeTime } from '../utils/relativeTime'
 import { stripSlackMarkdown } from '../utils/renderSlackText'
 import { CATEGORIES, ALL_CATEGORIES } from '../constants/categories'
@@ -76,6 +76,8 @@ async function handleLinkGoogle() {
   } catch (e) {
     if (e.response?.data?.error === 'google_already_linked') {
       toastStore.show('이미 다른 계정에 연동된 구글 계정입니다.')
+    } else if (googleErrorMessage(e)) {
+      toastStore.show(googleErrorMessage(e), googleErrorOptions(e))
     } else if (e.message !== 'google_popup_failed') {
       toastStore.show('구글 계정 연동에 실패했습니다. 잠시 후 다시 시도해주세요.')
     }

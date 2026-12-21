@@ -14,7 +14,8 @@ LOG="$ROOT/.dev-logs"
 mkdir -p "$LOG"
 
 # 터널 서브도메인은 .env의 SLACK_REDIRECT_URI(https://<sub>.loca.lt)에서 꺼낸다 - 하드코딩 안 함
-SUBDOMAIN="$(grep -E '^SLACK_REDIRECT_URI=' .env 2>/dev/null | sed -E 's#^SLACK_REDIRECT_URI=https://([^.]+)\.loca\.lt.*#\1#')"
+# (localhost 주소면 터널이 필요 없으므로 빈 값 → 터널 건너뜀)
+SUBDOMAIN="$(grep -E '^SLACK_REDIRECT_URI=https://[^.]+\.loca\.lt' .env 2>/dev/null | sed -E 's#^SLACK_REDIRECT_URI=https://([^.]+)\.loca\.lt.*#\1#')"
 
 # 이미 떠 있는 포트는 건너뜀 (두 번 실행해도 충돌 안 나게)
 port_busy() { lsof -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
@@ -43,7 +44,7 @@ if port_busy 5173; then echo "⏭  프론트(5173) 이미 실행 중"; else
 fi
 
 if [ -z "$SUBDOMAIN" ]; then
-  echo "⚠️  .env에 SLACK_REDIRECT_URI(https://<이름>.loca.lt)가 없어 터널은 건너뜀 - 슬랙 로그인 불가"
+  echo "⏭  SLACK_REDIRECT_URI가 loca.lt 주소가 아니라 터널은 건너뜀 (localhost 직접 연결이면 정상)"
 else
   # 끊기면 다시 붙는 루프
   (
