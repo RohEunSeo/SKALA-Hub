@@ -3,6 +3,7 @@
 // 파일 위치는 post_files 표에 있고, 글이 삭제(숨김)되면 첨부도 같이 막히도록 posts와 조인한다.
 package com.skalahub.controller;
 
+import com.skalahub.service.PostFileIndex;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
@@ -38,8 +39,8 @@ public class PostFileController {
             @Value("${supabase.url:}") String supabaseUrl,
             @Value("${supabase.service-role-key:}") String serviceRoleKey) {
         this.jdbcTemplate = jdbcTemplate;
-        this.supabaseUrl = supabaseUrl.replaceAll("/+$", "");
-        this.serviceRoleKey = serviceRoleKey;
+        this.supabaseUrl = PostFileIndex.cleanEnv(supabaseUrl).replaceAll("/+$", "");
+        this.serviceRoleKey = PostFileIndex.cleanEnv(serviceRoleKey);
     }
 
     private record FileRow(String name, String mimetype, String storagePath) {
