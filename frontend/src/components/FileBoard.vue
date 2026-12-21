@@ -204,14 +204,27 @@ function formatDate(iso) {
       </div>
     </nav>
 
-    <div class="fb-subbar">
-      <!-- 게시글 탭과 같은 "정렬: 최신순 ▾" - 저장은 글 단위라 파일 모음에서는 뺀다 -->
+    <!-- 평소: 오른쪽에 선택 · 정렬. 선택 모드: 같은 자리가 선택 도구 줄로 바뀌고 스크롤해도 위에 붙어 따라온다 (구글 드라이브·Gmail 방식) -->
+    <div v-if="!selecting" class="fb-subbar">
       <div class="fb-tools">
-        <button type="button" class="fb-select-btn" :class="{ on: selecting }" @click="toggleSelecting">
-          {{ selecting ? '완료' : '선택' }}
-        </button>
+        <button type="button" class="fb-select-btn" @click="toggleSelecting">선택</button>
         <SortFilter v-model="sort" :options="['latest', 'popular', 'oldest']" />
       </div>
+    </div>
+    <div v-else class="fb-selbar" role="toolbar" aria-label="선택한 파일 받기">
+      <button type="button" class="fb-sel-done" @click="toggleSelecting">완료</button>
+      <span class="fb-sel-count">{{ selected.size }}개 선택됨</span>
+      <span class="fb-sel-actions">
+        <button type="button" class="fb-sel-text" @click="toggleAll">{{ allSelected ? '선택 해제' : '전체 선택' }}</button>
+        <button type="button" class="fb-sel-go" :disabled="selected.size === 0" @click="downloadSelected">
+          <svg class="fb-download-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 2.5v7.5" />
+            <path d="M4.8 7.2 8 10.4l3.2-3.2" />
+            <path d="M3 13h10" />
+          </svg>
+          받기
+        </button>
+      </span>
     </div>
 
     <div v-if="error" class="fb-empty">{{ error }}</div>
@@ -270,15 +283,6 @@ function formatDate(iso) {
         </a>
       </li>
     </ul>
-
-    <!-- 선택 모드에서만 아래에 뜨는 받기 바 (왼쪽: 개수, 오른쪽: 전체 선택 · 받기) -->
-    <div v-if="selecting" class="fb-bar" role="toolbar" aria-label="선택한 파일 받기">
-      <span class="fb-bar-count">{{ selected.size }}개 선택됨</span>
-      <span class="fb-bar-actions">
-        <button type="button" class="fb-bar-text" @click="toggleAll">{{ allSelected ? '선택 해제' : '전체 선택' }}</button>
-        <button type="button" class="fb-bar-btn" :disabled="selected.size === 0" @click="downloadSelected">받기</button>
-      </span>
-    </div>
 
     <div v-if="totalPages > 1" class="fb-pager">
       <button type="button" :disabled="page === 0" @click="goPage(page - 1)">‹ 이전</button>
@@ -454,12 +458,6 @@ function formatDate(iso) {
   cursor: pointer;
 }
 
-.fb-select-btn.on {
-  background: #f1eefc;
-  border-color: #f1eefc;
-  color: #4a3f8f;
-}
-
 /* "이 글의 파일 N개 모두 받기" - 글 제목 아래의 작은 글자 버튼 */
 .fb-all {
   display: block; /* 글 제목이 inline-block이라 같은 줄에 붙지 않게 다음 줄로 (버튼은 글자 너비만큼만 차지) */
@@ -519,41 +517,53 @@ function formatDate(iso) {
   opacity: 1;
 }
 
-/* 아래에 떠 있는 받기 바 - 한 줄: 왼쪽 개수, 오른쪽 전체 선택 · 받기 */
-.fb-bar {
-  position: fixed;
-  left: 50%;
-  bottom: 24px;
-  transform: translateX(-50%);
-  z-index: 60;
+/* 선택 모드의 도구 줄 - 목록 바로 위에 있고 스크롤해도 위에 붙어 따라온다. 왼쪽 완료 · 가운데 개수 · 오른쪽 전체 선택/받기 */
+.fb-selbar {
+  position: sticky;
+  top: 64px;
+  z-index: 30;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  width: min(440px, calc(100vw - 32px));
-  box-sizing: border-box;
-  padding: 10px 12px 10px 20px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.95);
-  backdrop-filter: blur(10px);
+  gap: 14px;
+  margin-top: 12px;
+  padding: 8px 10px 8px 12px;
+  background: #ffffff;
   border: 1px solid rgba(26, 26, 46, 0.08);
-  box-shadow: 0 8px 28px rgba(26, 26, 46, 0.16);
+  border-radius: 12px;
+  box-shadow: 0 4px 14px rgba(26, 26, 46, 0.08);
 }
 
-.fb-bar-count {
+.fb-sel-done {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #f1eefc;
+  color: #4a3f8f;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.fb-sel-done:hover {
+  background: #e3ddf7;
+}
+
+.fb-sel-count {
+  flex: 1;
   font-size: 13.5px;
   font-weight: 700;
   color: #1a1a2e;
   white-space: nowrap;
 }
 
-.fb-bar-actions {
+.fb-sel-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
 }
 
-.fb-bar-text {
+.fb-sel-text {
   border: 0;
   background: none;
   padding: 0;
@@ -565,14 +575,17 @@ function formatDate(iso) {
   white-space: nowrap;
 }
 
-.fb-bar-text:hover {
+.fb-sel-text:hover {
   text-decoration: underline;
 }
 
-.fb-bar-btn {
-  padding: 9px 20px;
-  border-radius: 999px;
+.fb-sel-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px 8px 14px;
   border: 0;
+  border-radius: 999px;
   background: #4a3f8f;
   color: #ffffff;
   font-size: 13px;
@@ -581,11 +594,11 @@ function formatDate(iso) {
   cursor: pointer;
 }
 
-.fb-bar-btn:hover {
+.fb-sel-go:hover {
   background: #3b3173;
 }
 
-.fb-bar-btn:disabled {
+.fb-sel-go:disabled {
   background: #d9d5ee;
   cursor: default;
 }
@@ -653,6 +666,15 @@ function formatDate(iso) {
 
 /* 모바일: 이름을 두 줄까지 보여주고, 다운로드는 아이콘만 둔 동그란 버튼으로 줄인다 */
 @media (max-width: 560px) {
+  .fb-selbar {
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .fb-sel-actions {
+    gap: 10px;
+  }
+
   .fb-post {
     white-space: normal;
     display: -webkit-box;
