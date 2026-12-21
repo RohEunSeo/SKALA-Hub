@@ -1,7 +1,7 @@
 <script setup>
 // 파일 모음 탭 - 정보 공유 글에 붙은 문서를 한곳에 모아 보여준다 (슬랙이 닫혀도 사이트에서 바로 받을 수 있게).
 // 이미지·영상과 25MB 넘는 파일은 서버가 목록에서 뺀다 (FileListController). 받기는 /api/files/post/{id}.
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { fetchFileList } from '../api/files'
 import { useAuthStore } from '../stores/auth'
 
@@ -40,7 +40,6 @@ function extLabel(f) {
   return KINDS.find((k) => k.key === f.kind)?.label ?? 'FILE'
 }
 
-const keyword = ref('')
 const kind = ref('')
 const page = ref(0)
 const SIZE = 20
@@ -62,7 +61,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await fetchFileList({ keyword: keyword.value.trim(), kind: kind.value, page: page.value, size: SIZE })
+    const { data } = await fetchFileList({ kind: kind.value, page: page.value, size: SIZE })
     if (seq !== requestSeq) return
     items.value = data.items
     total.value = data.total
@@ -80,17 +79,6 @@ function selectKind(key) {
   page.value = 0
   load()
 }
-
-// 검색어는 입력이 멈춘 뒤에 조회한다 (글자마다 DB를 읽지 않게)
-let debounceTimer = null
-watch(keyword, () => {
-  clearTimeout(debounceTimer)
-  debounceTimer = setTimeout(() => {
-    page.value = 0
-    load()
-  }, 300)
-})
-onUnmounted(() => clearTimeout(debounceTimer))
 
 function goPage(next) {
   if (next < 0 || next >= totalPages.value) return
@@ -122,25 +110,21 @@ function formatDate(iso) {
 
 <template>
   <section class="fb">
-    <div class="fb-search">
-      <input v-model="keyword" type="search" class="fb-input" placeholder="🔍 파일 이름으로 검색 (예: SQLD, 면접, 가이드)" />
-    </div>
-
-    <div class="fb-chips">
-      <button type="button" class="fb-chip" :class="{ active: !kind }" @click="selectKind('')">
-        전체<span class="fb-count">{{ allCount }}</span>
-      </button>
-      <button
+    <!-- 카테고리 칩(CategoryFilter)과 같은 마크업: 이름과 (개수)가 붙어 있는 div -->
+    <nav class="fb-chips">
+      <div class="chip" :class="{ active: !kind }" @click="selectKind('')">
+        <span class="label">전체</span><span class="count">({{ allCount }})</span>
+      </div>
+      <div
         v-for="k in visibleKinds"
         :key="k.key"
-        type="button"
-        class="fb-chip"
+        class="chip"
         :class="{ active: kind === k.key }"
         @click="selectKind(k.key)"
       >
-        {{ k.label }}<span class="fb-count">{{ kindCounts[k.key] }}</span>
-      </button>
-    </div>
+        <span class="label">{{ k.label }}</span><span class="count">({{ kindCounts[k.key] }})</span>
+      </div>
+    </nav>
 
     <p class="fb-note">이미지와 영상, 25MB가 넘는 파일은 이 목록에 없습니다. 게시글에서 확인해 주세요.</p>
 
@@ -160,7 +144,14 @@ function formatDate(iso) {
             {{ f.postTitle }}
           </router-link>
         </div>
-        <a class="fb-download" :href="downloadHref(f.downloadUrl)" download>다운로드</a>
+        <a class="fb-download" :href="downloadHref(f.downloadUrl)" download>
+          <svg class="fb-download-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 2.5v7.5" />
+            <path d="M4.8 7.2 8 10.4l3.2-3.2" />
+            <path d="M3 13h10" />
+          </svg>
+          다운로드
+        </a>
       </li>
     </ul>
 
@@ -177,60 +168,44 @@ function formatDate(iso) {
   margin-top: 8px;
 }
 
-.fb-input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 13px 18px;
-  border: 1px solid rgba(26, 26, 46, 0.1);
-  border-radius: 12px;
-  background: #ffffff;
-  font-size: 14px;
-  font-family: inherit;
-  color: #1a1a2e;
-}
-
-.fb-input:focus {
-  outline: none;
-  border-color: #6c5ce7;
-}
-
-/* 카테고리 칩(CategoryFilter)과 같은 모양 */
+/* 카테고리 칩(CategoryFilter)과 같은 값 그대로 */
 .fb-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 16px;
+  margin-top: 14px;
 }
 
-.fb-chip {
+.chip {
   padding: 8px 16px;
   border-radius: 10px;
   font-size: 13px;
   font-weight: 600;
-  font-family: inherit;
   color: #1a1a2e;
   background: #ffffff;
   border: 1px solid rgba(26, 26, 46, 0.1);
   cursor: pointer;
 }
 
-.fb-chip:hover {
-  background: #f3f1ff;
-}
-
-.fb-chip.active {
+.chip.active {
   background: #4a3f8f;
   color: #ffffff;
   border-color: #4a3f8f;
 }
 
-.fb-count {
-  margin-left: 6px;
-  opacity: 0.7;
+@media (max-width: 768px) {
+  .chip .label {
+    font-size: 12px;
+  }
+
+  .chip .count {
+    font-size: 10px;
+    opacity: 0.8;
+  }
 }
 
 .fb-note {
-  margin: 12px 2px 0;
+  margin: 14px 2px 0;
   font-size: 12px;
   color: #636e72;
 }
@@ -321,7 +296,10 @@ function formatDate(iso) {
 /* 홈 칩(.pill-action)과 같은 연한 보라 알약 - 진한 채움 버튼은 이 사이트 분위기와 안 맞음 */
 .fb-download {
   flex: none;
-  padding: 8px 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px 8px 13px;
   border-radius: 999px;
   background: #f1eefc;
   color: #4a3f8f;
@@ -333,6 +311,17 @@ function formatDate(iso) {
 
 .fb-download:hover {
   background: #e3ddf7;
+}
+
+/* 다운로드 아이콘 - 선이 가는 화살표 + 받침대 */
+.fb-download-icon {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .fb-empty {
