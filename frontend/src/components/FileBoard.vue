@@ -205,7 +205,6 @@ function formatDate(iso) {
     </nav>
 
     <div class="fb-subbar">
-      <p class="fb-note">이미지와 영상, 25MB가 넘는 파일은 이 목록에 없습니다. 게시글에서 확인해 주세요.</p>
       <!-- 게시글 탭과 같은 "정렬: 최신순 ▾" - 저장은 글 단위라 파일 모음에서는 뺀다 -->
       <div class="fb-tools">
         <button type="button" class="fb-select-btn" :class="{ on: selecting }" @click="toggleSelecting">
@@ -302,11 +301,11 @@ function formatDate(iso) {
   margin-top: 14px;
 }
 
-/* 안내 문구는 왼쪽, 정렬 드롭다운은 오른쪽 - 칩 줄을 밀어내지 않게 아래 줄에 둔다 */
+/* 선택 · 정렬은 오른쪽 - 칩 줄을 밀어내지 않게 아래 줄에 둔다 */
 .fb-subbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
   margin-top: 12px;
 }
@@ -337,12 +336,6 @@ function formatDate(iso) {
     font-size: 10px;
     opacity: 0.8;
   }
-}
-
-.fb-note {
-  margin: 0 2px;
-  font-size: 12px;
-  color: #636e72;
 }
 
 /* 한 장의 둥근 흰 판 안에 얇은 선으로 나뉜 목록 (설정 화면 같은 모양) */
@@ -469,6 +462,7 @@ function formatDate(iso) {
 
 /* "이 글의 파일 N개 모두 받기" - 글 제목 아래의 작은 글자 버튼 */
 .fb-all {
+  display: block; /* 글 제목이 inline-block이라 같은 줄에 붙지 않게 다음 줄로 (버튼은 글자 너비만큼만 차지) */
   margin-top: 6px;
   padding: 0;
   border: 0;
