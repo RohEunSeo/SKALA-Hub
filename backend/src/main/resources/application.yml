@@ -71,6 +71,12 @@ google:
   client-id: ${GOOGLE_CLIENT_ID}
   client-secret: ${GOOGLE_CLIENT_SECRET}
 
+# Supabase Storage - 정보 공유 글 첨부(post-files 버킷, 비공개)를 서버가 대신 내려줄 때 쓴다 (PostFileController).
+# 비어 있으면 첨부 다운로드만 503이고 나머지는 정상 동작
+supabase:
+  url: ${SUPABASE_URL:}
+  service-role-key: ${SUPABASE_SERVICE_ROLE_KEY:}
+
 # 프론트엔드 (OAuth 로그인 완료 후 리다이렉트 대상)
 app:
   frontend-url: ${FRONTEND_URL:http://localhost:5173}

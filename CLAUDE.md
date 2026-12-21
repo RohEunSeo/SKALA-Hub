@@ -104,8 +104,9 @@ chat.postMessage / chat.update / chat.delete → 관리자가 동기화 안내�
 링크 미리보기: attachments 데이터로 카드 렌더링 (제목/설명/썸네일)
 인라인 코드: 연한 빨간 배경(#F7E0D9) + 빨간 텍스트(#E01E5A) + 모노스페이스
 코드 블록: 연한 회색 배경(#F8F8F8) + 테두리 + 모노스페이스 (슬랙 스타일 그대로)
-이미지: 백엔드 프록시로 미리보기 표시 (gif 포함, 움직임 유지)
-파일 첨부: 파일명 + 파일 형식 아이콘 표시, 하단에 "* 원본 파일은 슬랙에서 다운받아 주세요." 문구 표시
+이미지: 백엔드가 Storage에서 내려줘서 미리보기 표시 (gif 포함, 움직임 유지). 옮겨 둔 기록이 없으면 예전처럼 슬랙 프록시
+파일 첨부: 파일명 + 파일 형식 아이콘 표시. 정보 공유 글의 첨부는 Supabase Storage(post-files)에 옮겨 둬서 사이트에서 바로 내려받을 수 있음(슬랙 비활성화 후에도 열림).
+  옮기지 못한 파일(50MB 초과 등)만 "* 이 파일은 용량 등의 이유로 사이트에서 내려받을 수 없습니다." 문구 표시
 댓글: 댓글 수 표시 + 클릭하면 펼치기
 슬랙에서 보기: 새 탭으로 해당 메시지 위치로 바로 이동
 
@@ -140,6 +141,7 @@ chat.postMessage / chat.update / chat.delete → 관리자가 동기화 안내�
 - 프론트 환경변수 `VITE_AI_API_BASE_URL` 이 비면 챗봇 UI가 통째로 숨는다 (베타 on/off 스위치).
   Vite는 빌드 시점에 값을 박으므로 Vercel에서 바꾸면 **재배포**해야 반영된다.
 - `backend/*.sql` 마이그레이션은 Supabase SQL 편집기에서 **직접** 돌린다. 자동 적용 안 됨.
+- 첨부 다운로드(PostFileController)는 Render 환경변수 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`가 있어야 동작한다. 없으면 옮겨 둔 파일도 예전 슬랙 프록시 방식으로 보인다.
 - AI 서버 환경변수는 `deploy/make-env.sh` 가 루트 .env에서 필요한 키만 추려 올린다
   (슬랙 토큰·service_role 키는 일부러 제외).
 
@@ -273,6 +275,11 @@ Slack Rate Limit 분당 50회 → DB 캐싱으로 해결
   백엔드는 redirect_uri를 {FRONTEND_URL}/auth/google/callback 한 값만 허용(GoogleAuthService), 구글 콘솔 "승인된 리디렉션 URI"에 로컬·배포 주소 등록 필요.
   광고 차단 목록(EasyList·EasyPrivacy·AdGuard 등)을 직접 뒤져 보니 gsi/client를 일반 사이트에서 막는 규칙은 없어서(AdGuard는 특정 35개 사이트 한정),
   "광고 차단 끄기" 안내는 뺌. 이메일 수동 입력은 안 함 - 로그인도 구글 인증이 필요해 연동만 수동으로 해도 로그인 단계에서 똑같이 막힘
+
+- 2026-12-22: 정보 공유 글의 슬랙 첨부(이미지·파일 200개, 241MB)를 Supabase Storage(post-files, 비공개)로 이전 (post_files 표, PostFileController, 1회성 스크립트는 저장소 밖 files-backup/)
+  → 지금까지 사진·파일이 슬랙에 그때그때 접속(관리자 토큰 프록시)해서 보였는데, 2027-01-03에 슬랙 계정이 비활성화되면 토큰이 죽어 한꺼번에 깨질 수 있음. DB(bytea)에 넣으면
+  339MB로 무료 한도(500MB)에 가까워져 Storage를 택함. posts.files(슬랙 원본 JSON)는 동기화 때 다시 써져서 거기에 우리 ID를 적지 않고 슬랙 파일 ID로 post_files를 찾음(PostFileIndex).
+  50MB 넘는 챗봇 시연 영상 1개는 제외(사용자 결정). 교수님 조언 글 첨부는 기존대로 advice_files
 
 ## 미완성/보류 기능
 - 광주 캠퍼스 채널 연동 (SLACK_GWANGJU_CHANNEL_ID 설정 필요)
