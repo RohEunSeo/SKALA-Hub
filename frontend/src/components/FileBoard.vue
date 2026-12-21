@@ -1,7 +1,7 @@
 <script setup>
 // 파일 모음 탭 - 정보 공유 글에 붙은 문서를 한곳에 모아 보여준다 (슬랙이 닫혀도 사이트에서 바로 받을 수 있게).
 // 이미지·영상과 25MB 넘는 파일은 서버가 목록에서 뺀다 (FileListController). 받기는 /api/files/post/{id}.
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { fetchFileList } from '../api/files'
 import SortFilter from './SortFilter.vue'
 import { useAuthStore } from '../stores/auth'
@@ -118,17 +118,12 @@ async function downloadMany(files) {
   }
 }
 
-// ── 선택해서 받기 ─────────────────────────────
+// ── 선택해서 받기 (구글 드라이브·Gmail 방식: 선택 모드 없이, 하나라도 고르면 위에 도구 줄이 나타난다) ──
 // 선택은 페이지를 넘겨도 이어진다 (장바구니처럼). 다른 페이지의 파일도 받을 수 있게 id → 파일 정보를 통째로 들고 있다.
 // "전체 선택"은 지금 보이는 페이지가 아니라 현재 종류 필터에 맞는 모든 페이지의 파일을 고른다.
-const selecting = ref(false)
 const selected = ref(new Map())
 const selectingAll = ref(false)
-
-function toggleSelecting() {
-  selecting.value = !selecting.value
-  selected.value = new Map()
-}
+const hasSelection = computed(() => selected.value.size > 0)
 
 function toggleFile(f) {
   const next = new Map(selected.value)
@@ -137,15 +132,15 @@ function toggleFile(f) {
   selected.value = next
 }
 
+function clearSelection() {
+  selected.value = new Map()
+}
+
 const allSelected = computed(() => total.value > 0 && selected.value.size >= total.value)
 
 // 모든 페이지의 파일을 가져와 선택한다 (한 번에 최대 50개씩 - 서버 한도)
-async function toggleAll() {
+async function selectAll() {
   if (selectingAll.value) return
-  if (allSelected.value) {
-    selected.value = new Map()
-    return
-  }
   selectingAll.value = true
   try {
     const next = new Map()
@@ -165,15 +160,19 @@ async function toggleAll() {
 async function downloadSelected() {
   const files = [...selected.value.values()]
   if (files.length === 0) return
-  selecting.value = false
-  selected.value = new Map()
+  clearSelection()
   await downloadMany(files)
 }
 
 // 종류 필터를 바꾸면 다른 목록이 되므로 선택은 비운다 (페이지·정렬을 바꿀 때는 이어 간다)
-watch(kind, () => {
-  selected.value = new Map()
-})
+watch(kind, clearSelection)
+
+// Esc로도 선택을 푼다
+function onKeydown(e) {
+  if (e.key === 'Escape' && hasSelection.value) clearSelection()
+}
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 // 정렬을 바꾸면 1페이지부터 다시
 watch(sort, () => {
@@ -229,32 +228,33 @@ function formatDate(iso) {
         </div>
       </nav>
 
-      <!-- 선택 모드에서는 이 자리가 아래의 선택 도구 줄로 바뀐다 -->
-      <div v-if="!selecting" class="fb-tools">
-        <button type="button" class="fb-select-btn" @click="toggleSelecting">선택</button>
+      <div class="fb-tools">
         <SortFilter v-model="sort" :options="['latest', 'popular', 'oldest']" />
       </div>
     </div>
 
-    <!-- 선택 모드: 목록 바로 위의 도구 줄로 바뀌고 스크롤해도 위에 붙어 따라온다 (구글 드라이브·Gmail 방식) -->
-    <div v-if="selecting" class="fb-selwrap">
-    <div class="fb-selbar" role="toolbar" aria-label="선택한 파일 받기">
-      <button type="button" class="fb-sel-done" @click="toggleSelecting">완료</button>
-      <span class="fb-sel-count">{{ selected.size }}개 선택됨</span>
-      <span class="fb-sel-actions">
-        <button type="button" class="fb-sel-text" :disabled="selectingAll" @click="toggleAll">
-          {{ selectingAll ? '불러오는 중…' : allSelected ? '선택 해제' : `전체 선택 (${total})` }}
+    <!-- 하나라도 고르면 목록 바로 위에 나타나는 도구 줄 - 스크롤해도 위에 붙어 따라온다 (구글 드라이브·Gmail 방식) -->
+    <div v-if="hasSelection" class="fb-selwrap">
+      <div class="fb-selbar" role="toolbar" aria-label="선택한 파일 받기">
+        <button type="button" class="fb-sel-x" aria-label="선택 모두 해제" title="선택 모두 해제 (Esc)" @click="clearSelection">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
         </button>
-        <button type="button" class="fb-sel-go" :disabled="selected.size === 0" @click="downloadSelected">
-          <svg class="fb-download-icon" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M8 2.5v7.5" />
-            <path d="M4.8 7.2 8 10.4l3.2-3.2" />
-            <path d="M3 13h10" />
-          </svg>
-          받기
-        </button>
-      </span>
-    </div>
+        <span class="fb-sel-count">{{ selected.size }}개 선택됨</span>
+        <span class="fb-sel-actions">
+          <button v-if="!allSelected" type="button" class="fb-sel-text" :disabled="selectingAll" @click="selectAll">
+            {{ selectingAll ? '불러오는 중…' : `전체 선택 (${total})` }}
+          </button>
+          <button type="button" class="fb-sel-text" @click="clearSelection">선택 해제</button>
+          <button type="button" class="fb-sel-go" @click="downloadSelected">
+            <svg class="fb-download-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 2.5v7.5" />
+              <path d="M4.8 7.2 8 10.4l3.2-3.2" />
+              <path d="M3 13h10" />
+            </svg>
+            받기
+          </button>
+        </span>
+      </div>
     </div>
 
     <div v-if="error" class="fb-empty">{{ error }}</div>
@@ -262,18 +262,28 @@ function formatDate(iso) {
     <div v-else-if="items.length === 0" class="fb-empty">조건에 맞는 파일이 없습니다.</div>
 
     <!-- 한 장의 판 안에 얇은 선으로 나뉜 목록 - 모든 줄이 같은 모양 (같은 글의 파일은 서버가 이어서 내려준다) -->
-    <ul v-else class="fb-list" :class="{ loading, selecting }">
+    <ul v-else class="fb-list" :class="{ loading, picking: hasSelection }">
       <li
         v-for="r in rows"
         :key="r.f.id"
         class="fb-row"
         :class="{ joined: r.nextSame, cont: !r.first, picked: selected.has(r.f.id) }"
-        @click="selecting && toggleFile(r.f)"
+        @click="hasSelection && toggleFile(r.f)"
       >
-        <span v-if="selecting" class="fb-check" :class="{ on: selected.has(r.f.id) }" aria-hidden="true">
-          <svg viewBox="0 0 16 16"><path d="M4 8.5 7 11.5 12 5" /></svg>
+        <!-- 확장자 타일 자리: 마우스를 올리거나 하나라도 고른 뒤에는 동그란 체크로 바뀐다 (구글 드라이브 방식) -->
+        <span class="fb-lead">
+          <span class="fb-tile" :style="kindStyle(r.f.kind)">{{ extLabel(r.f) }}</span>
+          <span
+            class="fb-check"
+            :class="{ on: selected.has(r.f.id) }"
+            role="checkbox"
+            :aria-checked="selected.has(r.f.id)"
+            :aria-label="`${r.f.name} 선택`"
+            @click.stop="toggleFile(r.f)"
+          >
+            <svg viewBox="0 0 16 16"><path d="M4 8.5 7 11.5 12 5" /></svg>
+          </span>
         </span>
-        <span class="fb-tile" :style="kindStyle(r.f.kind)">{{ extLabel(r.f) }}</span>
         <div class="fb-main">
           <div class="fb-name" :title="r.f.name">{{ r.f.name }}</div>
           <template v-if="r.first">
@@ -282,12 +292,12 @@ function formatDate(iso) {
               :to="{ name: 'post-detail', params: { id: r.f.postId } }"
               class="fb-post"
               :title="r.f.postTitle"
-              @click="selecting && $event.preventDefault()"
+              @click="hasSelection && $event.preventDefault()"
             >
               {{ r.f.postTitle }}
             </router-link>
             <button
-              v-if="r.groupFiles.length > 1 && !selecting"
+              v-if="r.groupFiles.length > 1 && !hasSelection"
               type="button"
               class="fb-all"
               @click.stop="downloadMany(r.groupFiles)"
@@ -298,7 +308,7 @@ function formatDate(iso) {
           <div v-else class="fb-meta">{{ formatSize(r.f.sizeBytes) }}</div>
         </div>
         <a
-          v-if="!selecting"
+          v-if="!hasSelection"
           class="fb-download"
           :href="downloadHref(r.f.downloadUrl)"
           download
@@ -485,24 +495,6 @@ function formatDate(iso) {
   padding-bottom: 0;
 }
 
-.fb-select-btn {
-  height: 38px;
-  box-sizing: border-box;
-  padding: 0 16px;
-  border-radius: 10px;
-  border: 1px solid rgba(26, 26, 46, 0.08);
-  background: #ffffff;
-  color: #1a1a2e;
-  font-size: 13px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.fb-select-btn:hover {
-  background: #f3f1ff;
-}
-
 /* "이 글의 파일 N개 모두 받기" - 글 제목 아래의 작은 글자 버튼 */
 .fb-all {
   display: block; /* 글 제목이 inline-block이라 같은 줄에 붙지 않게 다음 줄로 (버튼은 글자 너비만큼만 차지) */
@@ -521,8 +513,48 @@ function formatDate(iso) {
   text-decoration: underline;
 }
 
-/* 선택 모드: 줄 왼쪽의 동그란 체크 */
-.fb-list.selecting .fb-row {
+/* 확장자 타일 자리 - 마우스를 올리거나 하나라도 골랐으면 타일 대신 동그란 체크가 나온다 (터치 기기는 아래 규칙) */
+.fb-lead {
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 46px;
+}
+
+.fb-tile {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+}
+
+.fb-check {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(26, 26, 46, 0.28);
+  background: #ffffff;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.fb-row:hover .fb-tile,
+.fb-list.picking .fb-tile {
+  display: none;
+}
+
+.fb-row:hover .fb-check,
+.fb-list.picking .fb-check {
+  display: flex;
+}
+
+.fb-list.picking .fb-row {
   cursor: pointer;
 }
 
@@ -530,21 +562,9 @@ function formatDate(iso) {
   background: #f6f4ff;
 }
 
-.fb-check {
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(26, 26, 46, 0.25);
-  background: #ffffff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
 .fb-check svg {
-  width: 13px;
-  height: 13px;
+  width: 14px;
+  height: 14px;
   fill: none;
   stroke: #ffffff;
   stroke-width: 2;
@@ -560,6 +580,31 @@ function formatDate(iso) {
 
 .fb-check.on svg {
   opacity: 1;
+}
+
+/* 마우스를 올릴 수 없는 기기(폰·태블릿): 타일 옆에 체크를 항상 보여준다 */
+@media (hover: none) {
+  .fb-lead {
+    width: auto;
+    height: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .fb-tile {
+    position: static;
+    display: flex !important;
+    width: 40px;
+    height: 40px;
+  }
+
+  .fb-check {
+    position: static;
+    display: flex !important;
+    margin: 0;
+    flex: none;
+  }
 }
 
 /* 선택 모드의 도구 줄 - 목록 바로 위에 있고 스크롤해도 위에 붙어 따라온다. 왼쪽 완료 · 가운데 개수 · 오른쪽 전체 선택/받기 */
@@ -591,20 +636,30 @@ function formatDate(iso) {
   box-shadow: 0 4px 14px rgba(26, 26, 46, 0.08);
 }
 
-.fb-sel-done {
-  padding: 7px 14px;
+.fb-sel-x {
+  flex: none;
+  width: 34px;
+  height: 34px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 50%;
   background: #f1eefc;
-  color: #4a3f8f;
-  font-size: 13px;
-  font-weight: 600;
-  font-family: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
 }
 
-.fb-sel-done:hover {
+.fb-sel-x:hover {
   background: #e3ddf7;
+}
+
+.fb-sel-x svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: #4a3f8f;
+  stroke-width: 1.8;
+  stroke-linecap: round;
 }
 
 .fb-sel-count {
