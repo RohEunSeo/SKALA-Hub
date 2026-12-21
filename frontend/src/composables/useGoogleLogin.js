@@ -60,8 +60,8 @@ export function useGoogleLogin() {
     } catch (e) {
       if (e.response?.data?.error === 'google_not_linked') {
         notLinkedOpen.value = true
-      } else if (googleErrorMessage(e)) {
-        toastStore.show(googleErrorMessage(e), googleErrorOptions(e))
+      } else if (googleErrorMessage(e, 'login')) {
+        toastStore.show(googleErrorMessage(e, 'login'), googleErrorOptions(e, 'login'))
       } else if (e.message !== 'google_popup_failed') {
         toastStore.show('구글 로그인에 실패했습니다. 잠시 후 다시 시도해주세요.')
       }

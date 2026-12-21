@@ -70,7 +70,7 @@ public class AuthController {
     @PostMapping("/google/login")
     public ResponseEntity<Map<String, Object>> googleLogin(@RequestBody GoogleCodeRequest request) {
         try {
-            User user = googleAuthService.loginWithCode(request.code());
+            User user = googleAuthService.loginWithCode(request.code(), request.redirectUri());
             String token = jwtService.generateToken(user);
             return ResponseEntity.ok(Map.of("token", token));
         } catch (GoogleAuthService.GoogleNotLinkedException e) {

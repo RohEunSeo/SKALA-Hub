@@ -18,9 +18,9 @@ export function fetchAccountLinkStatus() {
   return http.get('/api/mypage/account')
 }
 
-// 구글 계정 연동 (팝업에서 받은 인가 코드 전달)
-export function linkGoogleAccount(code) {
-  return http.post('/api/mypage/account/google-link', { code })
+// 구글 계정 연동 (구글에서 받은 인가 코드 전달, redirectUri는 "이동했다가 돌아오기" 방식일 때만)
+export function linkGoogleAccount(code, redirectUri) {
+  return http.post('/api/mypage/account/google-link', { code, redirectUri })
 }
 
 // 구글 계정 연동 해제 (본인)

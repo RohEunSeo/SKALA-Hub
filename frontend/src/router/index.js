@@ -32,6 +32,8 @@ const router = createRouter({
       component: () => import('../views/RepoDetailView.vue'),
     },
     { path: '/admin', name: 'admin', component: () => import('../views/AdminView.vue') },
+    // 구글 "이동했다가 돌아오기" 방식의 돌아오는 주소 (utils/googleAuth.js)
+    { path: '/auth/google/callback', name: 'google-callback', component: () => import('../views/GoogleCallbackView.vue') },
   ],
 })
 

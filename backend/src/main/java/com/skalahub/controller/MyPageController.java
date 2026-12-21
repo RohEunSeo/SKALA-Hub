@@ -66,7 +66,7 @@ public class MyPageController {
     @PostMapping("/account/google-link")
     public ResponseEntity<?> linkGoogleAccount(Principal principal, @RequestBody GoogleCodeRequest request) {
         try {
-            return ResponseEntity.ok(googleAuthService.linkAccount(principal.getName(), request.code()));
+            return ResponseEntity.ok(googleAuthService.linkAccount(principal.getName(), request.code(), request.redirectUri()));
         } catch (GoogleAuthService.GoogleAlreadyLinkedException e) {
             return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "google_already_linked"));
         } catch (Exception e) {
