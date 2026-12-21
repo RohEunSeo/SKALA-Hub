@@ -15,6 +15,7 @@ import LinkGalleryCard from '../components/LinkGalleryCard.vue'
 import LinkCardSkeleton from '../components/LinkCardSkeleton.vue'
 import SkeletonBlock from '../components/SkeletonBlock.vue'
 import CurriculumBoard from '../components/CurriculumBoard.vue'
+import FileBoard from '../components/FileBoard.vue'
 import { usePostsStore } from '../stores/posts'
 import { useBookmarksStore } from '../stores/bookmarks'
 import { useAuthStore } from '../stores/auth'
@@ -52,7 +53,9 @@ const activeTab = ref(
     ? 'links'
     : route.query.tab === 'curriculum'
       ? 'curriculum'
-      : 'posts',
+      : route.query.tab === 'files'
+        ? 'files'
+        : 'posts',
 )
 
 // 공지 등에서 카테고리/태그까지 지정한 딥링크로 들어올 수 있게 함
@@ -68,7 +71,7 @@ if (route.query.category) {
 watch(
   () => postsStore.hasLink,
   (val) => {
-    if (activeTab.value === 'curriculum' && !val) return
+    if ((activeTab.value === 'curriculum' || activeTab.value === 'files') && !val) return
     activeTab.value = val ? 'links' : 'posts'
   },
 )
@@ -84,7 +87,7 @@ function selectTab(tab) {
   if (tab !== 'links' && postsStore.showHiddenLinks) {
     postsStore.setShowHiddenLinks(false)
   }
-  // 커리큘럼 탭은 게시글/링크 탭과 완전히 독립된 화면이라 postsStore.hasLink(게시글↔링크 전환용)를 건드리지 않음
+  // 커리큘럼·파일 모음 탭은 게시글/링크 탭과 완전히 독립된 화면이라 postsStore.hasLink(게시글↔링크 전환용)를 건드리지 않음
   if (tab === 'posts' || tab === 'links') {
     postsStore.setHasLink(tab === 'links' ? true : null)
   }
@@ -105,7 +108,7 @@ watch(
 watch(
   () => route.query.tab,
   (tab) => {
-    if (tab === 'curriculum' || tab === 'links') {
+    if (tab === 'curriculum' || tab === 'links' || tab === 'files') {
       selectTab(tab)
     }
   },
@@ -483,7 +486,8 @@ onUnmounted(() => window.removeEventListener('scroll', handleScrollForTopButton)
         <p class="feed-desc">슬랙 정보공유 채널에 함께 나눠 주신 좋은 정보들을 모았습니다 🤝</p>
       </header>
 
-      <SearchBar @search="handleSearch" />
+      <!-- 파일 모음 탭은 자체 검색칸(파일 이름)이 있어 게시글 검색창은 숨김 -->
+      <SearchBar v-if="activeTab !== 'files'" @search="handleSearch" />
 
       <div class="feed-sticky-filters">
         <div class="feed-tabs">
@@ -491,12 +495,15 @@ onUnmounted(() => window.removeEventListener('scroll', handleScrollForTopButton)
           <div class="feed-tab" :class="{ active: activeTab === 'links' }" @click="selectTab('links')">
             🔗 링크 모음
           </div>
+          <div class="feed-tab" :class="{ active: activeTab === 'files' }" @click="selectTab('files')">
+            📎 파일 모음
+          </div>
           <div class="feed-tab" :class="{ active: activeTab === 'curriculum' }" @click="selectTab('curriculum')">
             <img :src="skLogo" class="feed-tab-logo" alt="" /> SKALA 커리큘럼
           </div>
         </div>
 
-        <template v-if="activeTab !== 'curriculum'">
+        <template v-if="activeTab !== 'curriculum' && activeTab !== 'files'">
           <CategoryFilter v-if="!showHidden" />
 
 
@@ -580,6 +587,8 @@ onUnmounted(() => window.removeEventListener('scroll', handleScrollForTopButton)
       </div>
 
       <CurriculumBoard v-if="activeTab === 'curriculum'" />
+
+      <FileBoard v-else-if="activeTab === 'files'" />
 
       <template v-else>
         <div v-if="showHidden" class="hidden-links-banner">
