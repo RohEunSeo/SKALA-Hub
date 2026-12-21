@@ -57,7 +57,9 @@ export function googleErrorMessage(error, mode) {
   const what = mode === 'login' ? '로그인' : '연동'
   return (
     '구글 창이 열리지 않았습니다\n' +
-    `아래 버튼을 누르면 구글 화면으로 이동해서 바로 ${what}할 수 있습니다. ${what}이 끝나면 이 사이트로 자동으로 돌아옵니다.\n` +
+    // 광고 차단 프로그램을 끄면 바로 되는 경우가 실제로 있어(직접 재현) 먼저 안내하고, 그래도 안 되면 아래 버튼으로 넘긴다
+    '광고 차단 프로그램이 켜져 있다면 이 사이트에서만 끄고 새로고침한 뒤 다시 눌러 주세요. (브라우저 오른쪽 위 확장 프로그램 아이콘에서 설정할 수 있습니다)\n' +
+    `그래도 안 되면 아래 버튼을 누르면 구글 화면으로 이동해서 바로 ${what}할 수 있습니다. ${what}이 끝나면 이 사이트로 자동으로 돌아옵니다.\n` +
     '슬랙·카카오톡 앱 안에서 열었다면 크롬이나 엣지에서 주소를 직접 열어 주세요.'
   )
 }
@@ -65,7 +67,7 @@ export function googleErrorMessage(error, mode) {
 /** 위 문구를 띄울 때 쓰는 토스트 옵션 - 스크립트 없이 되는 "이동했다가 돌아오기" 버튼 */
 export function googleErrorOptions(error, mode) {
   const label = mode === 'login' ? '구글로 로그인하기' : '구글 계정 연동하기'
-  return { type: 'error', duration: 30000, actions: [{ label, primary: true, onClick: () => startGoogleRedirect(mode) }] }
+  return { type: 'error', duration: 60000, actions: [{ label, primary: true, onClick: () => startGoogleRedirect(mode) }] }
 }
 
 // 로컬 개발 서버 전용 미리보기 - ?popupPreview=google-blocked | google-sdk 로 들어오면 구글 창을 열지 않고
