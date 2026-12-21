@@ -27,6 +27,7 @@ public class FileListController {
     private static final String BASE_SQL =
             """
             SELECT f.id, f.name, f.mimetype, f.size_bytes, f.post_id, p.user_name, p.created_at AS post_created_at,
+                   COALESCE(p.reaction_count, 0) AS reaction_count,
                    COALESCE(NULLIF(p.ai_title, ''), left(regexp_replace(COALESCE(p.content, ''), '\\s+', ' ', 'g'), 60)) AS post_title,
                    CASE
                      WHEN f.mimetype = 'application/pdf' THEN 'pdf'
@@ -46,6 +47,13 @@ public class FileListController {
               AND f.size_bytes <= ?
             """;
 
+    // 정렬 - 사용자가 보낸 값을 SQL에 그대로 넣지 않고 아래 고정 문장 중 하나로만 바꾼다.
+    // 모두 같은 글의 파일이 이어서 나오도록 post_id를 함께 정렬한다. 인기순은 파일 자체에 반응이 없어 그 글의 반응(👍) 수 기준
+    private static final String ORDER_LATEST = " ORDER BY post_created_at DESC, post_id DESC, id ASC";
+    private static final String ORDER_OLDEST = " ORDER BY post_created_at ASC, post_id ASC, id ASC";
+    private static final String ORDER_POPULAR =
+            " ORDER BY reaction_count DESC, post_created_at DESC, post_id DESC, id ASC";
+
     private final JdbcTemplate jdbcTemplate;
 
     public FileListController(JdbcTemplate jdbcTemplate) {
@@ -56,11 +64,17 @@ public class FileListController {
     public FileListPageResponse list(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String kind,
+            @RequestParam(defaultValue = "latest") String sort,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         int safePage = Math.max(page, 0);
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         String safeKind = kind != null && KINDS.contains(kind) ? kind : null;
+        String order = switch (sort) {
+            case "oldest" -> ORDER_OLDEST;
+            case "popular" -> ORDER_POPULAR;
+            default -> ORDER_LATEST;
+        };
         String safeKeyword = keyword == null || keyword.isBlank() ? null : keyword.strip();
 
         // 종류별 개수 - 이름 검색은 반영하고 종류 필터는 뺀다 (다른 칩의 개수가 같이 줄어들면 헷갈리므로 "이 검색어면 종류별로 몇 개"를 보여준다)
@@ -80,8 +94,7 @@ public class FileListController {
                 Post.INFO_CHANNEL_ID, MAX_LISTED_BYTES, safeKeyword, safeKeyword, safeKind, safeKind);
 
         List<FileListItemDto> items = jdbcTemplate.query(
-                "SELECT * FROM (" + BASE_SQL + ") t " + filter
-                        + " ORDER BY post_created_at DESC, post_id DESC, id ASC LIMIT ? OFFSET ?", // 같은 글의 파일이 이어서 나오도록 (화면에서 글별로 묶는다)
+                "SELECT * FROM (" + BASE_SQL + ") t " + filter + order + " LIMIT ? OFFSET ?",
                 (rs, i) -> new FileListItemDto(
                         rs.getLong("id"),
                         rs.getString("name"),

@@ -1,8 +1,9 @@
 <script setup>
 // 파일 모음 탭 - 정보 공유 글에 붙은 문서를 한곳에 모아 보여준다 (슬랙이 닫혀도 사이트에서 바로 받을 수 있게).
 // 이미지·영상과 25MB 넘는 파일은 서버가 목록에서 뺀다 (FileListController). 받기는 /api/files/post/{id}.
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { fetchFileList } from '../api/files'
+import SortFilter from './SortFilter.vue'
 import { useAuthStore } from '../stores/auth'
 
 const authStore = useAuthStore()
@@ -41,6 +42,7 @@ function extLabel(f) {
 }
 
 const kind = ref('')
+const sort = ref('latest')
 const page = ref(0)
 const SIZE = 20
 
@@ -61,7 +63,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await fetchFileList({ kind: kind.value, page: page.value, size: SIZE })
+    const { data } = await fetchFileList({ kind: kind.value, sort: sort.value, page: page.value, size: SIZE })
     if (seq !== requestSeq) return
     items.value = data.items
     total.value = data.total
@@ -79,6 +81,12 @@ function selectKind(key) {
   page.value = 0
   load()
 }
+
+// 정렬을 바꾸면 1페이지부터 다시
+watch(sort, () => {
+  page.value = 0
+  load()
+})
 
 function goPage(next) {
   if (next < 0 || next >= totalPages.value) return
@@ -126,7 +134,11 @@ function formatDate(iso) {
       </div>
     </nav>
 
-    <p class="fb-note">이미지와 영상, 25MB가 넘는 파일은 이 목록에 없습니다. 게시글에서 확인해 주세요.</p>
+    <div class="fb-subbar">
+      <p class="fb-note">이미지와 영상, 25MB가 넘는 파일은 이 목록에 없습니다. 게시글에서 확인해 주세요.</p>
+      <!-- 게시글 탭과 같은 "정렬: 최신순 ▾" - 저장은 글 단위라 파일 모음에서는 뺀다 -->
+      <SortFilter v-model="sort" :options="['latest', 'popular', 'oldest']" />
+    </div>
 
     <div v-if="error" class="fb-empty">{{ error }}</div>
     <div v-else-if="loading && items.length === 0" class="fb-empty">불러오는 중...</div>
@@ -175,6 +187,15 @@ function formatDate(iso) {
   margin-top: 14px;
 }
 
+/* 안내 문구는 왼쪽, 정렬 드롭다운은 오른쪽 - 칩 줄을 밀어내지 않게 아래 줄에 둔다 */
+.fb-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
 .chip {
   padding: 8px 16px;
   border-radius: 10px;
@@ -204,7 +225,7 @@ function formatDate(iso) {
 }
 
 .fb-note {
-  margin: 14px 2px 0;
+  margin: 0 2px;
   font-size: 12px;
   color: #636e72;
 }
