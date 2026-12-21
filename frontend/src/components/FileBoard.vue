@@ -5,8 +5,10 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { fetchFileList } from '../api/files'
 import SortFilter from './SortFilter.vue'
 import { useAuthStore } from '../stores/auth'
+import { useToastStore } from '../stores/toast'
 
 const authStore = useAuthStore()
+const toastStore = useToastStore()
 const apiBase = import.meta.env.VITE_API_BASE_URL
 
 // 종류 칩 - 서버(FileListController)의 kind 값과 같은 키
@@ -82,6 +84,74 @@ function selectKind(key) {
   load()
 }
 
+// ── 글별 묶기 ─────────────────────────────
+// 서버가 같은 글의 파일을 이어서 내려준다. 머리글 없이, 같은 글의 첫 줄에만 글 제목·올린 사람을 보여주고
+// 이어지는 줄은 이름과 크기만 보여준다. 글 하나에 파일이 둘 이상이면 첫 줄 아래에 "모두 받기" 링크가 붙는다.
+// (페이지 경계에서 한 글이 나뉘면 다음 페이지 첫 줄에서 다시 글 정보가 나온다)
+const rows = computed(() =>
+  items.value.map((f, i, all) => {
+    const first = i === 0 || all[i - 1].postId !== f.postId
+    const nextSame = i < all.length - 1 && all[i + 1].postId === f.postId
+    // 첫 줄이면 이 글에서 이어지는 파일들을 모은다 ("모두 받기"에 쓴다)
+    let end = i
+    if (first) while (end + 1 < all.length && all[end + 1].postId === f.postId) end += 1
+    return { f, first, nextSame, groupFiles: first ? all.slice(i, end + 1) : [] }
+  }),
+)
+
+// ── 받기 (개별 파일, 여러 개는 하나씩 차례로) ─────────────────────────────
+// zip으로 묶지 않고 파일을 하나씩 받는다 - 서버 작업 없이 되고, 받은 뒤 압축을 풀 필요도 없다.
+// 처음 여러 개를 연달아 받으면 크롬이 "여러 파일 다운로드를 허용할까요?"라고 한 번 물어본다 (브라우저가 하는 것)
+const DOWNLOAD_GAP_MS = 450
+
+async function downloadMany(files) {
+  if (files.length > 1) toastStore.show(`${files.length}개 파일을 차례로 받습니다.`)
+  for (const f of files) {
+    const a = document.createElement('a')
+    a.href = downloadHref(f.downloadUrl)
+    a.download = f.name
+    a.style.display = 'none'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    await new Promise((resolve) => setTimeout(resolve, DOWNLOAD_GAP_MS))
+  }
+}
+
+// ── 선택해서 받기 ─────────────────────────────
+const selecting = ref(false)
+const selected = ref(new Set())
+
+function toggleSelecting() {
+  selecting.value = !selecting.value
+  selected.value = new Set()
+}
+
+function toggleFile(id) {
+  const next = new Set(selected.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selected.value = next
+}
+
+const allSelected = computed(() => items.value.length > 0 && selected.value.size === items.value.length)
+function toggleAll() {
+  selected.value = allSelected.value ? new Set() : new Set(items.value.map((f) => f.id))
+}
+
+async function downloadSelected() {
+  const files = items.value.filter((f) => selected.value.has(f.id))
+  if (files.length === 0) return
+  selecting.value = false
+  selected.value = new Set()
+  await downloadMany(files)
+}
+
+// 페이지·필터·정렬이 바뀌면 보이는 목록이 달라지므로 선택은 비운다
+watch([page, kind, sort], () => {
+  selected.value = new Set()
+})
+
 // 정렬을 바꾸면 1페이지부터 다시
 watch(sort, () => {
   page.value = 0
@@ -137,7 +207,12 @@ function formatDate(iso) {
     <div class="fb-subbar">
       <p class="fb-note">이미지와 영상, 25MB가 넘는 파일은 이 목록에 없습니다. 게시글에서 확인해 주세요.</p>
       <!-- 게시글 탭과 같은 "정렬: 최신순 ▾" - 저장은 글 단위라 파일 모음에서는 뺀다 -->
-      <SortFilter v-model="sort" :options="['latest', 'popular', 'oldest']" />
+      <div class="fb-tools">
+        <button type="button" class="fb-select-btn" :class="{ on: selecting }" @click="toggleSelecting">
+          {{ selecting ? '선택 끝내기' : '선택' }}
+        </button>
+        <SortFilter v-model="sort" :options="['latest', 'popular', 'oldest']" />
+      </div>
     </div>
 
     <div v-if="error" class="fb-empty">{{ error }}</div>
@@ -145,17 +220,48 @@ function formatDate(iso) {
     <div v-else-if="items.length === 0" class="fb-empty">조건에 맞는 파일이 없습니다.</div>
 
     <!-- 한 장의 판 안에 얇은 선으로 나뉜 목록 - 모든 줄이 같은 모양 (같은 글의 파일은 서버가 이어서 내려준다) -->
-    <ul v-else class="fb-list" :class="{ loading }">
-      <li v-for="f in items" :key="f.id" class="fb-row">
-        <span class="fb-tile" :style="kindStyle(f.kind)">{{ extLabel(f) }}</span>
+    <ul v-else class="fb-list" :class="{ loading, selecting }">
+      <li
+        v-for="r in rows"
+        :key="r.f.id"
+        class="fb-row"
+        :class="{ joined: r.nextSame, cont: !r.first, picked: selected.has(r.f.id) }"
+        @click="selecting && toggleFile(r.f.id)"
+      >
+        <span v-if="selecting" class="fb-check" :class="{ on: selected.has(r.f.id) }" aria-hidden="true">
+          <svg viewBox="0 0 16 16"><path d="M4 8.5 7 11.5 12 5" /></svg>
+        </span>
+        <span class="fb-tile" :style="kindStyle(r.f.kind)">{{ extLabel(r.f) }}</span>
         <div class="fb-main">
-          <div class="fb-name" :title="f.name">{{ f.name }}</div>
-          <div class="fb-meta">{{ formatSize(f.sizeBytes) }} · {{ f.userName }} · {{ formatDate(f.postCreatedAt) }}</div>
-          <router-link :to="{ name: 'post-detail', params: { id: f.postId } }" class="fb-post" :title="f.postTitle">
-            {{ f.postTitle }}
-          </router-link>
+          <div class="fb-name" :title="r.f.name">{{ r.f.name }}</div>
+          <template v-if="r.first">
+            <div class="fb-meta">{{ formatSize(r.f.sizeBytes) }} · {{ r.f.userName }} · {{ formatDate(r.f.postCreatedAt) }}</div>
+            <router-link
+              :to="{ name: 'post-detail', params: { id: r.f.postId } }"
+              class="fb-post"
+              :title="r.f.postTitle"
+              @click="selecting && $event.preventDefault()"
+            >
+              {{ r.f.postTitle }}
+            </router-link>
+            <button
+              v-if="r.groupFiles.length > 1 && !selecting"
+              type="button"
+              class="fb-all"
+              @click.stop="downloadMany(r.groupFiles)"
+            >
+              이 글의 파일 {{ r.groupFiles.length }}개 모두 받기
+            </button>
+          </template>
+          <div v-else class="fb-meta">{{ formatSize(r.f.sizeBytes) }}</div>
         </div>
-        <a class="fb-download" :href="downloadHref(f.downloadUrl)" download :aria-label="`${f.name} 다운로드`">
+        <a
+          v-if="!selecting"
+          class="fb-download"
+          :href="downloadHref(r.f.downloadUrl)"
+          download
+          :aria-label="`${r.f.name} 다운로드`"
+        >
           <svg class="fb-download-icon" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M8 2.5v7.5" />
             <path d="M4.8 7.2 8 10.4l3.2-3.2" />
@@ -165,6 +271,16 @@ function formatDate(iso) {
         </a>
       </li>
     </ul>
+
+    <!-- 선택 모드에서만 아래에 뜨는 받기 바 -->
+    <div v-if="selecting" class="fb-bar" role="toolbar" aria-label="선택한 파일 받기">
+      <span class="fb-bar-count">{{ selected.size }}개 선택됨</span>
+      <button type="button" class="fb-bar-btn" @click="toggleAll">{{ allSelected ? '선택 해제' : '전체 선택' }}</button>
+      <button type="button" class="fb-bar-btn primary" :disabled="selected.size === 0" @click="downloadSelected">
+        받기
+      </button>
+      <span v-if="selected.size > 1" class="fb-bar-hint">브라우저가 여러 파일 허용을 물으면 &lsquo;허용&rsquo;을 눌러 주세요</span>
+    </div>
 
     <div v-if="totalPages > 1" class="fb-pager">
       <button type="button" :disabled="page === 0" @click="goPage(page - 1)">‹ 이전</button>
@@ -262,6 +378,16 @@ function formatDate(iso) {
   background: #faf9ff;
 }
 
+/* 같은 글의 파일이 이어질 때: 사이는 연한 점선, 이어지는 줄은 위아래 여백을 줄인다 */
+.fb-row.joined {
+  border-bottom: 1px dashed rgba(26, 26, 46, 0.12);
+}
+
+.fb-row.cont {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
 /* 파일 종류 타일 - 작은 둥근 사각형에 확장자만 (이모지 대신) */
 .fb-tile {
   flex: none;
@@ -313,6 +439,152 @@ function formatDate(iso) {
 
 .fb-post:hover {
   text-decoration: underline;
+}
+
+.fb-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fb-select-btn {
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(26, 26, 46, 0.1);
+  background: #ffffff;
+  color: #1a1a2e;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.fb-select-btn.on {
+  background: #4a3f8f;
+  border-color: #4a3f8f;
+  color: #ffffff;
+}
+
+/* "이 글의 파일 N개 모두 받기" - 글 제목 아래의 작은 글자 버튼 */
+.fb-all {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #636e72;
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.fb-all:hover {
+  color: #4a3f8f;
+  text-decoration: underline;
+}
+
+/* 선택 모드: 줄 왼쪽의 동그란 체크 */
+.fb-list.selecting .fb-row {
+  cursor: pointer;
+}
+
+.fb-row.picked {
+  background: #f6f4ff;
+}
+
+.fb-check {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(26, 26, 46, 0.25);
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fb-check svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+}
+
+.fb-check.on {
+  background: #4a3f8f;
+  border-color: #4a3f8f;
+}
+
+.fb-check.on svg {
+  opacity: 1;
+}
+
+/* 아래에 떠 있는 받기 바 */
+.fb-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  max-width: calc(100vw - 32px);
+  padding: 12px 18px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(26, 26, 46, 0.08);
+  box-shadow: 0 10px 30px rgba(26, 26, 46, 0.16);
+}
+
+.fb-bar-count {
+  font-size: 13px;
+  font-weight: 700;
+  color: #1a1a2e;
+}
+
+.fb-bar-btn {
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 0;
+  background: #f1eefc;
+  color: #4a3f8f;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.fb-bar-btn:hover {
+  background: #e3ddf7;
+}
+
+.fb-bar-btn.primary {
+  background: #4a3f8f;
+  color: #ffffff;
+}
+
+.fb-bar-btn.primary:hover {
+  background: #3b3173;
+}
+
+.fb-bar-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.fb-bar-hint {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 11.5px;
+  color: #636e72;
 }
 
 .fb-download {
