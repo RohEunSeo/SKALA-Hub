@@ -81,7 +81,7 @@ public class FileListController {
 
         List<FileListItemDto> items = jdbcTemplate.query(
                 "SELECT * FROM (" + BASE_SQL + ") t " + filter
-                        + " ORDER BY post_created_at DESC, id DESC LIMIT ? OFFSET ?",
+                        + " ORDER BY post_created_at DESC, post_id DESC, id ASC LIMIT ? OFFSET ?", // 같은 글의 파일이 이어서 나오도록 (화면에서 글별로 묶는다)
                 (rs, i) -> new FileListItemDto(
                         rs.getLong("id"),
                         rs.getString("name"),

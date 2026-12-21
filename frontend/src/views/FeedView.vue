@@ -791,6 +791,25 @@ onUnmounted(() => window.removeEventListener('scroll', handleScrollForTopButton)
   color: #636e72;
   cursor: pointer;
   border-bottom: 2px solid transparent;
+  white-space: nowrap; /* 탭이 4개가 되면서 좁은 화면에서 "링크 모/음"처럼 글자가 끊기던 문제 */
+  flex: none;
+}
+
+/* 좁은 화면: 간격을 줄이고, 그래도 넘치면 탭 줄을 옆으로 넘길 수 있게 한다 (스크롤바는 숨김) */
+@media (max-width: 560px) {
+  .feed-tabs {
+    gap: 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .feed-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .feed-tab {
+    font-size: 13.5px;
+  }
 }
 
 .feed-tab.active {
