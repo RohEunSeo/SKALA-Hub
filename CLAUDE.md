@@ -141,7 +141,7 @@ chat.postMessage / chat.update / chat.delete → 관리자가 동기화 안내�
 - 프론트 환경변수 `VITE_AI_API_BASE_URL` 이 비면 챗봇 UI가 통째로 숨는다 (베타 on/off 스위치).
   Vite는 빌드 시점에 값을 박으므로 Vercel에서 바꾸면 **재배포**해야 반영된다.
 - `backend/*.sql` 마이그레이션은 Supabase SQL 편집기에서 **직접** 돌린다. 자동 적용 안 됨.
-- 첨부 다운로드(PostFileController)는 Render 환경변수 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`가 있어야 동작한다. 없으면 옮겨 둔 파일도 예전 슬랙 프록시 방식으로 보인다.
+- 첨부 다운로드(PostFileController)는 Render 환경변수 `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`가 있어야 동작한다. 없거나 틀려서 보관함이 안 열리면(서버가 시작 때와 10분마다 확인) 옮겨 둔 파일도 예전 슬랙 프록시 방식으로 보인다. 상태는 `/api/health`의 `storage` 필드(ok | not-configured | failed:http-숫자)로 볼 수 있다.
 - AI 서버 환경변수는 `deploy/make-env.sh` 가 루트 .env에서 필요한 키만 추려 올린다
   (슬랙 토큰·service_role 키는 일부러 제외).
 
