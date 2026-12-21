@@ -211,7 +211,8 @@ function formatDate(iso) {
         <SortFilter v-model="sort" :options="['latest', 'popular', 'oldest']" />
       </div>
     </div>
-    <div v-else class="fb-selbar" role="toolbar" aria-label="선택한 파일 받기">
+    <div v-else class="fb-selwrap">
+    <div class="fb-selbar" role="toolbar" aria-label="선택한 파일 받기">
       <button type="button" class="fb-sel-done" @click="toggleSelecting">완료</button>
       <span class="fb-sel-count">{{ selected.size }}개 선택됨</span>
       <span class="fb-sel-actions">
@@ -225,6 +226,7 @@ function formatDate(iso) {
           받기
         </button>
       </span>
+    </div>
     </div>
 
     <div v-if="error" class="fb-empty">{{ error }}</div>
@@ -518,14 +520,27 @@ function formatDate(iso) {
 }
 
 /* 선택 모드의 도구 줄 - 목록 바로 위에 있고 스크롤해도 위에 붙어 따라온다. 왼쪽 완료 · 가운데 개수 · 오른쪽 전체 선택/받기 */
-.fb-selbar {
+/* 붙는 쪽은 바깥 래퍼: 페이지 배경색으로 채워서 줄 위로 목록이 지나가는 게 보이지 않게 한다 (바 자체만 붙이면 위 띠에 내용이 비쳐 보임) */
+.fb-selwrap {
   position: sticky;
-  top: 64px;
+  top: 0;
   z-index: 30;
+  margin-top: 4px;
+  padding: 10px 0 8px;
+  background: #fafafa;
+}
+
+/* 폭 900px 이하에서는 왼쪽 위에 메뉴 버튼이 떠 있으므로 그 아래에 붙인다 */
+@media (max-width: 900px) {
+  .fb-selwrap {
+    top: 56px;
+  }
+}
+
+.fb-selbar {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin-top: 12px;
   padding: 8px 10px 8px 12px;
   background: #ffffff;
   border: 1px solid rgba(26, 26, 46, 0.08);
