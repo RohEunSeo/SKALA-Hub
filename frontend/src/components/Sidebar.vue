@@ -58,10 +58,11 @@ function goMyPageTab(tab) {
   router.push({ name: 'mypage', query: { tab } })
 }
 
-// 피드 하위 메뉴 - FeedView 상단 탭(링크 모음 / SKALA 커리큘럼)으로 바로 진입. 활성 표시는 FeedView가
+// 피드 하위 메뉴 - FeedView 상단 탭(링크 모음 / 파일 모음 / SKALA 커리큘럼)으로 바로 진입. 활성 표시는 FeedView가
 // 스토어(uiStore.feedTab)에 동기화해 둔 현재 탭 기준
 const FEED_TABS = [
   { tab: 'links', icon: '🔗', label: '링크 모음' },
+  { tab: 'files', icon: '📎', label: '파일 모음' },
   { tab: 'curriculum', logo: skLogo, label: 'SKALA 커리큘럼' },
 ]
 

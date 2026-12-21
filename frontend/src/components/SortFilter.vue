@@ -6,7 +6,8 @@ import { usePostsStore } from '../stores/posts'
 import { useAuthStore } from '../stores/auth'
 
 // modelValue를 넘기면 스토어 대신 그 값으로 동작 (조언 화면처럼 피드와 정렬 상태를 따로 두는 곳)
-const props = defineProps({ modelValue: { type: String, default: null } })
+// options: 보여줄 정렬 값만 골라 쓸 때 (예: 파일 모음은 '저장순'이 의미 없어 빼고 씀). 비우면 전부
+const props = defineProps({ modelValue: { type: String, default: null }, options: { type: Array, default: null } })
 const emit = defineEmits(['update:modelValue'])
 const postsStore = usePostsStore()
 const independent = computed(() => props.modelValue !== null)
@@ -14,19 +15,20 @@ const sortValue = computed(() => props.modelValue ?? postsStore.sort)
 const authStore = useAuthStore()
 const isOpen = ref(false)
 
-const SORTS = [
+const ALL_SORTS = [
   { value: 'latest', label: '최신순' },
   { value: 'popular', label: '인기순' },
   { value: 'oldest', label: '오래된순' },
   { value: 'saved', label: '저장순' },
 ]
+const SORTS = computed(() => (props.options ? ALL_SORTS.filter((s) => props.options.includes(s.value)) : ALL_SORTS))
 
 // 일반 사용자에게는 이 옵션 자체가 DOM에 없음(v-if) - 관리자 + 링크 모음 탭일 때만 노출
 const showHiddenOption = computed(() => !independent.value && postsStore.hasLink && authStore.effectiveIsAdmin)
 
 const currentLabel = computed(() => {
   if (!independent.value && postsStore.showHiddenLinks) return '숨김'
-  return SORTS.find((opt) => opt.value === sortValue.value)?.label ?? '최신순'
+  return ALL_SORTS.find((opt) => opt.value === sortValue.value)?.label ?? '최신순'
 })
 
 function toggleOpen() {
