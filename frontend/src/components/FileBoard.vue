@@ -144,31 +144,38 @@ function formatDate(iso) {
     <div v-else-if="loading && items.length === 0" class="fb-empty">불러오는 중...</div>
     <div v-else-if="items.length === 0" class="fb-empty">조건에 맞는 파일이 없습니다.</div>
 
-    <div v-else class="fb-groups" :class="{ loading }">
-      <section v-for="g in groups" :key="`${g.postId}-${g.files[0].id}`" class="fb-group">
-        <router-link :to="{ name: 'post-detail', params: { id: g.postId } }" class="fb-group-head">
-          <span class="fb-group-title">{{ g.title }}</span>
-          <span class="fb-group-meta">{{ g.userName }} · {{ formatDate(g.postCreatedAt) }}</span>
-        </router-link>
-        <ul class="fb-list">
-          <li v-for="f in g.files" :key="f.id" class="fb-row">
-            <span class="fb-tile" :style="kindStyle(f.kind)">{{ extLabel(f) }}</span>
-            <div class="fb-main">
-              <div class="fb-name" :title="f.name">{{ f.name }}</div>
-              <div class="fb-meta">{{ formatSize(f.sizeBytes) }}</div>
-            </div>
-            <a class="fb-download" :href="downloadHref(f.downloadUrl)" download :aria-label="`${f.name} 다운로드`">
-              <svg class="fb-download-icon" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M8 2.5v7.5" />
-                <path d="M4.8 7.2 8 10.4l3.2-3.2" />
-                <path d="M3 13h10" />
-              </svg>
-              <span class="fb-download-text">다운로드</span>
-            </a>
-          </li>
-        </ul>
-      </section>
-    </div>
+    <!-- 한 장의 판 안에 얇은 선으로 나뉜 목록. 글 하나에 파일이 하나면 한 줄(이름 아래에 글 제목), 둘 이상이면 그 글만 머리글을 달아 묶는다 -->
+    <ul v-else class="fb-list" :class="{ loading }">
+      <template v-for="g in groups" :key="`${g.postId}-${g.files[0].id}`">
+        <li v-if="g.files.length > 1" class="fb-group-head">
+          <router-link :to="{ name: 'post-detail', params: { id: g.postId } }" class="fb-group-link">
+            <span class="fb-group-title">{{ g.title }}</span>
+            <span class="fb-group-meta">{{ g.userName }} · {{ formatDate(g.postCreatedAt) }}</span>
+          </router-link>
+        </li>
+        <li v-for="f in g.files" :key="f.id" class="fb-row">
+          <span class="fb-tile" :style="kindStyle(f.kind)">{{ extLabel(f) }}</span>
+          <div class="fb-main">
+            <div class="fb-name" :title="f.name">{{ f.name }}</div>
+            <template v-if="g.files.length === 1">
+              <div class="fb-meta">{{ formatSize(f.sizeBytes) }} · {{ f.userName }} · {{ formatDate(f.postCreatedAt) }}</div>
+              <router-link :to="{ name: 'post-detail', params: { id: f.postId } }" class="fb-post" :title="f.postTitle">
+                {{ f.postTitle }}
+              </router-link>
+            </template>
+            <div v-else class="fb-meta">{{ formatSize(f.sizeBytes) }}</div>
+          </div>
+          <a class="fb-download" :href="downloadHref(f.downloadUrl)" download :aria-label="`${f.name} 다운로드`">
+            <svg class="fb-download-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 2.5v7.5" />
+              <path d="M4.8 7.2 8 10.4l3.2-3.2" />
+              <path d="M3 13h10" />
+            </svg>
+            <span class="fb-download-text">다운로드</span>
+          </a>
+        </li>
+      </template>
+    </ul>
 
     <div v-if="totalPages > 1" class="fb-pager">
       <button type="button" :disabled="page === 0" @click="goPage(page - 1)">‹ 이전</button>
@@ -225,48 +232,10 @@ function formatDate(iso) {
   color: #636e72;
 }
 
-/* 글별 묶음: 글 제목이 판 위에 작은 머리글로 나오고, 그 글의 파일이 한 장의 둥근 흰 판 안에 얇은 선으로 나뉜다 (설정 화면 같은 모양) */
-.fb-groups {
-  margin-top: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.fb-groups.loading {
-  opacity: 0.55;
-}
-
-.fb-group-head {
-  display: block;
-  margin: 0 6px 8px;
-  text-decoration: none;
-}
-
-.fb-group-title {
-  display: block;
-  font-size: 13.5px;
-  font-weight: 700;
-  color: #4a3f8f;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.fb-group-head:hover .fb-group-title {
-  text-decoration: underline;
-}
-
-.fb-group-meta {
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
-  color: #636e72;
-}
-
+/* 한 장의 둥근 흰 판 안에 얇은 선으로 나뉜 목록 (설정 화면 같은 모양) */
 .fb-list {
   list-style: none;
-  margin: 0;
+  margin: 16px 0 0;
   padding: 0;
   background: #ffffff;
   border: 1px solid rgba(26, 26, 46, 0.08);
@@ -274,11 +243,48 @@ function formatDate(iso) {
   overflow: hidden;
 }
 
+.fb-list.loading {
+  opacity: 0.55;
+}
+
+/* 파일이 둘 이상인 글만 붙는 머리글 행 - 연한 배경으로 아래 파일들이 한 묶음임을 보여준다 */
+.fb-group-head {
+  background: #f6f5fb;
+  border-bottom: 1px solid rgba(26, 26, 46, 0.06);
+}
+
+.fb-group-link {
+  display: block;
+  padding: 10px 20px;
+  text-decoration: none;
+}
+
+.fb-group-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: #4a3f8f;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fb-group-link:hover .fb-group-title {
+  text-decoration: underline;
+}
+
+.fb-group-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: #636e72;
+}
+
 .fb-row {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 12px 20px;
+  padding: 14px 20px;
   border-bottom: 1px solid rgba(26, 26, 46, 0.06);
   transition: background 0.15s ease;
 }
@@ -329,6 +335,21 @@ function formatDate(iso) {
 }
 
 /* 홈 칩(.pill-action)과 같은 연한 보라 알약 - 진한 채움 버튼은 이 사이트 분위기와 안 맞음 */
+.fb-post {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+  color: #4a3f8f;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fb-post:hover {
+  text-decoration: underline;
+}
+
 .fb-download {
   flex: none;
   display: inline-flex;
@@ -392,7 +413,18 @@ function formatDate(iso) {
 
 /* 모바일: 이름을 두 줄까지 보여주고, 다운로드는 아이콘만 둔 동그란 버튼으로 줄인다 */
 @media (max-width: 560px) {
+  .fb-group-link {
+    padding: 10px 14px;
+  }
+
   .fb-group-title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .fb-post {
     white-space: normal;
     display: -webkit-box;
     -webkit-line-clamp: 2;
