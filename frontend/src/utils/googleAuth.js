@@ -59,9 +59,9 @@ export function isGoogleBlockedError(error) {
   return error?.message === 'google_popup_blocked' || error?.message === 'google_sdk_not_loaded'
 }
 
-/** 팝업이 안 열렸을 때 쓰는 대체 경로: 짧게 알리고 바로 구글 화면으로 이동한다. mode: 'link' | 'login' */
+/** 팝업이 안 열렸을 때 쓰는 대체 경로: 알림 없이 바로 구글 화면으로 이동한다 (곧바로 화면이 넘어가서 알림은 깜빡임만 된다).
+ *  이동을 시작하지 못했을 때만 오류 알림을 띄운다. mode: 'link' | 'login' */
 export function fallbackToGoogleRedirect(mode, toastStore) {
-  toastStore.show('구글 화면으로 이동합니다...', { duration: 3000 })
   if (!startGoogleRedirect(mode)) {
     toastStore.show('구글 연결에 실패했습니다. 크롬이나 엣지에서 주소를 직접 열어 다시 시도해 주세요.')
   }
