@@ -105,7 +105,7 @@ const rows = computed(() =>
 const DOWNLOAD_GAP_MS = 450
 
 async function downloadMany(files) {
-  if (files.length > 1) toastStore.show(`${files.length}개 파일을 차례로 받습니다.`)
+  if (files.length > 1) toastStore.show(`${files.length}개 파일을 차례로 받습니다. 브라우저가 여러 파일 허용을 물으면 '허용'을 눌러 주세요.`, { duration: 6000 })
   for (const f of files) {
     const a = document.createElement('a')
     a.href = downloadHref(f.downloadUrl)
@@ -209,7 +209,7 @@ function formatDate(iso) {
       <!-- 게시글 탭과 같은 "정렬: 최신순 ▾" - 저장은 글 단위라 파일 모음에서는 뺀다 -->
       <div class="fb-tools">
         <button type="button" class="fb-select-btn" :class="{ on: selecting }" @click="toggleSelecting">
-          {{ selecting ? '선택 끝내기' : '선택' }}
+          {{ selecting ? '완료' : '선택' }}
         </button>
         <SortFilter v-model="sort" :options="['latest', 'popular', 'oldest']" />
       </div>
@@ -272,14 +272,13 @@ function formatDate(iso) {
       </li>
     </ul>
 
-    <!-- 선택 모드에서만 아래에 뜨는 받기 바 -->
+    <!-- 선택 모드에서만 아래에 뜨는 받기 바 (왼쪽: 개수, 오른쪽: 전체 선택 · 받기) -->
     <div v-if="selecting" class="fb-bar" role="toolbar" aria-label="선택한 파일 받기">
       <span class="fb-bar-count">{{ selected.size }}개 선택됨</span>
-      <button type="button" class="fb-bar-btn" @click="toggleAll">{{ allSelected ? '선택 해제' : '전체 선택' }}</button>
-      <button type="button" class="fb-bar-btn primary" :disabled="selected.size === 0" @click="downloadSelected">
-        받기
-      </button>
-      <span v-if="selected.size > 1" class="fb-bar-hint">브라우저가 여러 파일 허용을 물으면 &lsquo;허용&rsquo;을 눌러 주세요</span>
+      <span class="fb-bar-actions">
+        <button type="button" class="fb-bar-text" @click="toggleAll">{{ allSelected ? '선택 해제' : '전체 선택' }}</button>
+        <button type="button" class="fb-bar-btn" :disabled="selected.size === 0" @click="downloadSelected">받기</button>
+      </span>
     </div>
 
     <div v-if="totalPages > 1" class="fb-pager">
@@ -426,8 +425,11 @@ function formatDate(iso) {
 }
 
 /* 홈 칩(.pill-action)과 같은 연한 보라 알약 - 진한 채움 버튼은 이 사이트 분위기와 안 맞음 */
+/* inline-block + max-width: 줄 전체 폭이 아니라 글자 위만 눌리게 한다 (오른쪽 빈 곳을 눌러도 글로 넘어가던 문제) */
 .fb-post {
-  display: block;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
   margin-top: 4px;
   font-size: 12.5px;
   color: #4a3f8f;
@@ -460,9 +462,9 @@ function formatDate(iso) {
 }
 
 .fb-select-btn.on {
-  background: #4a3f8f;
-  border-color: #4a3f8f;
-  color: #ffffff;
+  background: #f1eefc;
+  border-color: #f1eefc;
+  color: #4a3f8f;
 }
 
 /* "이 글의 파일 N개 모두 받기" - 글 제목 아래의 작은 글자 버튼 */
@@ -523,39 +525,62 @@ function formatDate(iso) {
   opacity: 1;
 }
 
-/* 아래에 떠 있는 받기 바 */
+/* 아래에 떠 있는 받기 바 - 한 줄: 왼쪽 개수, 오른쪽 전체 선택 · 받기 */
 .fb-bar {
   position: fixed;
   left: 50%;
-  bottom: 28px;
+  bottom: 24px;
   transform: translateX(-50%);
   z-index: 60;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  max-width: calc(100vw - 32px);
-  padding: 12px 18px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.94);
+  justify-content: space-between;
+  gap: 16px;
+  width: min(440px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 10px 12px 10px 20px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95);
   backdrop-filter: blur(10px);
   border: 1px solid rgba(26, 26, 46, 0.08);
-  box-shadow: 0 10px 30px rgba(26, 26, 46, 0.16);
+  box-shadow: 0 8px 28px rgba(26, 26, 46, 0.16);
 }
 
 .fb-bar-count {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 700;
   color: #1a1a2e;
+  white-space: nowrap;
+}
+
+.fb-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.fb-bar-text {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: #4a3f8f;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fb-bar-text:hover {
+  text-decoration: underline;
 }
 
 .fb-bar-btn {
-  padding: 8px 14px;
+  padding: 9px 20px;
   border-radius: 999px;
   border: 0;
-  background: #f1eefc;
-  color: #4a3f8f;
+  background: #4a3f8f;
+  color: #ffffff;
   font-size: 13px;
   font-weight: 600;
   font-family: inherit;
@@ -563,28 +588,12 @@ function formatDate(iso) {
 }
 
 .fb-bar-btn:hover {
-  background: #e3ddf7;
-}
-
-.fb-bar-btn.primary {
-  background: #4a3f8f;
-  color: #ffffff;
-}
-
-.fb-bar-btn.primary:hover {
   background: #3b3173;
 }
 
 .fb-bar-btn:disabled {
-  opacity: 0.4;
+  background: #d9d5ee;
   cursor: default;
-}
-
-.fb-bar-hint {
-  flex-basis: 100%;
-  text-align: center;
-  font-size: 11.5px;
-  color: #636e72;
 }
 
 .fb-download {
