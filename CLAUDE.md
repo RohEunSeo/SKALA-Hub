@@ -269,7 +269,7 @@ Slack Rate Limit 분당 50회 → DB 캐싱으로 해결
   cloudflared 임시 터널 + 슬랙 앱 Redirect URL 추가로 우회
 
 - 2026-12-21: 구글 연동/로그인에 "이동했다가 돌아오기" 대체 경로 추가 (GoogleCallbackView.vue, utils/googleAuth.js의 startGoogleRedirect)
-  → 팝업·구글 스크립트가 막힌 환경(원인을 사용자가 알 수 없음)에서도 연동·수료 후 구글 로그인이 되게 하려고. 기본은 기존 팝업 그대로, 실패 시 안내 카드의 버튼으로만 진입.
+  → 팝업·구글 스크립트가 막힌 환경(원인을 사용자가 알 수 없음)에서도 연동·수료 후 구글 로그인이 되게 하려고. 기본은 기존 팝업 그대로, 팝업이 안 열리면(차단·스크립트 없음·광고 차단 확장) 안내 없이 자동으로 구글 화면으로 이동(fallbackToGoogleRedirect).
   백엔드는 redirect_uri를 {FRONTEND_URL}/auth/google/callback 한 값만 허용(GoogleAuthService), 구글 콘솔 "승인된 리디렉션 URI"에 로컬·배포 주소 등록 필요.
   광고 차단 목록(EasyList·EasyPrivacy·AdGuard 등)을 직접 뒤져 보니 gsi/client를 일반 사이트에서 막는 규칙은 없어서(AdGuard는 특정 35개 사이트 한정),
   "광고 차단 끄기" 안내는 뺌. 이메일 수동 입력은 안 함 - 로그인도 구글 인증이 필요해 연동만 수동으로 해도 로그인 단계에서 똑같이 막힘
