@@ -148,24 +148,21 @@ function formatDate(iso) {
     <div v-else-if="loading && items.length === 0" class="fb-empty">불러오는 중...</div>
     <div v-else-if="items.length === 0" class="fb-empty">조건에 맞는 파일이 없습니다.</div>
 
-    <div v-else class="fb-grid" :class="{ loading }">
-      <article v-for="f in items" :key="f.id" class="fb-card">
-        <div class="fb-thumb" :style="kindStyle(f.kind)">
-          <span class="fb-ext">{{ extLabel(f) }}</span>
-          <span class="fb-size">{{ formatSize(f.sizeBytes) }}</span>
-        </div>
-        <div class="fb-body">
-          <h3 class="fb-name" :title="f.name">{{ f.name }}</h3>
-          <div class="fb-meta">{{ f.userName }} · {{ formatDate(f.postCreatedAt) }}</div>
+    <ul v-else class="fb-list" :class="{ loading }">
+      <li v-for="f in items" :key="f.id" class="fb-row">
+        <span class="fb-tile" :style="kindStyle(f.kind)">{{ extLabel(f) }}</span>
+        <div class="fb-main">
+          <div class="fb-name" :title="f.name">{{ f.name }}</div>
+          <div class="fb-meta">
+            {{ formatSize(f.sizeBytes) }} · {{ f.userName }} · {{ formatDate(f.postCreatedAt) }}
+          </div>
           <router-link :to="{ name: 'post-detail', params: { id: f.postId } }" class="fb-post" :title="f.postTitle">
             {{ f.postTitle }}
           </router-link>
         </div>
-        <div class="fb-foot">
-          <a class="fb-download" :href="downloadHref(f.downloadUrl)" download>⬇ 받기</a>
-        </div>
-      </article>
-    </div>
+        <a class="fb-download" :href="downloadHref(f.downloadUrl)" download>다운로드</a>
+      </li>
+    </ul>
 
     <div v-if="totalPages > 1" class="fb-pager">
       <button type="button" :disabled="page === 0" @click="goPage(page - 1)">‹ 이전</button>
@@ -238,82 +235,67 @@ function formatDate(iso) {
   color: #636e72;
 }
 
-/* 링크 모음 카드(LinkGalleryCard)와 같은 모양: 위쪽 색 영역 + 아래 본문, 3열(좁으면 2열·1열) */
-.fb-grid {
-  margin-top: 16px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+/* 홈 순위보드처럼 큰 박스 없이 얇은 구분선으로 나뉜 목록을 한 장의 흰 판 안에 둔다 (설정 화면 같은 모양) */
+.fb-list {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 4px 0;
+  background: #ffffff;
+  border: 1px solid rgba(26, 26, 46, 0.08);
+  border-radius: 14px;
 }
 
-.fb-grid.loading {
+.fb-list.loading {
   opacity: 0.55;
 }
 
-.fb-card {
+.fb-row {
   display: flex;
-  flex-direction: column;
-  background: #ffffff;
-  border: 1px solid rgba(26, 26, 46, 0.08);
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px;
+  border-bottom: 1px solid rgba(26, 26, 46, 0.06);
+  transition: background 0.15s ease;
+}
+
+.fb-row:last-child {
+  border-bottom: none;
+}
+
+.fb-row:hover {
+  background: #faf9ff;
+}
+
+/* 파일 종류 타일 - 작은 둥근 사각형에 확장자만 (이모지 대신) */
+.fb-tile {
+  flex: none;
+  width: 46px;
+  height: 46px;
   border-radius: 12px;
-  overflow: hidden;
-  transition: box-shadow 0.15s ease, transform 0.15s ease;
-}
-
-.fb-card:hover {
-  box-shadow: 0 4px 16px rgba(26, 26, 46, 0.1);
-  transform: translateY(-2px);
-}
-
-.fb-thumb {
-  position: relative;
-  aspect-ratio: 2.4 / 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-bottom: 1px solid rgba(26, 26, 46, 0.06);
-}
-
-.fb-ext {
-  font-size: 30px;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-}
-
-.fb-size {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  color: #1a1a2e;
   font-size: 11px;
-  font-weight: 600;
-  box-shadow: 0 1px 4px rgba(26, 26, 46, 0.15);
+  font-weight: 800;
+  letter-spacing: 0.3px;
 }
 
-.fb-body {
+.fb-main {
   flex: 1;
-  padding: 14px 16px 6px;
   min-width: 0;
 }
 
 .fb-name {
-  margin: 0;
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 700;
-  line-height: 1.4;
   color: #1a1a2e;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fb-meta {
-  margin-top: 6px;
+  margin-top: 3px;
   font-size: 12px;
   color: #636e72;
   white-space: nowrap;
@@ -323,11 +305,8 @@ function formatDate(iso) {
 
 .fb-post {
   display: block;
-  margin-top: 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: #f6f5fb;
-  font-size: 12px;
+  margin-top: 4px;
+  font-size: 12.5px;
   color: #4a3f8f;
   text-decoration: none;
   white-space: nowrap;
@@ -336,27 +315,24 @@ function formatDate(iso) {
 }
 
 .fb-post:hover {
-  background: #ece8ff;
+  text-decoration: underline;
 }
 
-.fb-foot {
-  padding: 10px 16px 16px;
-}
-
+/* 홈 칩(.pill-action)과 같은 연한 보라 알약 - 진한 채움 버튼은 이 사이트 분위기와 안 맞음 */
 .fb-download {
-  display: block;
-  text-align: center;
-  padding: 9px 14px;
-  border-radius: 10px;
-  background: #4a3f8f;
-  color: #ffffff;
-  font-size: 12.5px;
+  flex: none;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: #f1eefc;
+  color: #4a3f8f;
+  font-size: 13px;
   font-weight: 600;
   text-decoration: none;
+  transition: background 0.15s ease;
 }
 
 .fb-download:hover {
-  background: #3b3173;
+  background: #e3ddf7;
 }
 
 .fb-empty {
@@ -390,15 +366,19 @@ function formatDate(iso) {
   cursor: default;
 }
 
-@media (max-width: 900px) {
-  .fb-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 560px) {
-  .fb-grid {
-    grid-template-columns: minmax(0, 1fr);
+  .fb-row {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .fb-tile {
+    width: 40px;
+    height: 40px;
+  }
+
+  .fb-download {
+    padding: 7px 12px;
   }
 }
 </style>
