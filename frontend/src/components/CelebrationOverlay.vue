@@ -1,10 +1,10 @@
 <script setup>
-// 수료 축하 화면 - config/celebration.js의 기간 동안 들어올 때마다(새로고침 포함) 뜬다.
-// "오늘 하루 보지 않음"을 눌러야 그날은 다시 안 뜬다. 닫기/✕/바깥 클릭은 이번만 닫힘.
+// 수료 축하 화면 - config/celebration.js의 기간 동안 브라우저마다 한 번 자동으로 뜬다 (닫으면 다시 안 뜸).
+// 홈 화면 칩이 ui.celebrationOpen을 켜면 기간·본 기록과 상관없이 다시 열린다.
 // 폭죽(색종이)이 쏟아지고 박수 이모지가 올라온다. "박수 보내기"를 누를 때마다 한 번 더 터진다.
 // 라이브러리 없이 CSS 애니메이션만 사용 (조각 수십 개라 가볍다).
 // 떠 있는 동안 ui.celebrationOpen을 켜 두면 진입 팝업은 닫힐 때까지 기다리고, 공지·만족도 팝업은 이번엔 비켜준다.
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { CELEBRATION } from '../config/celebration'
 import skTextLogo from '../assets/sk_text+logo.png'
 import skalaWordmark from '../assets/SKALA 로고_black+red (2).png'
@@ -17,15 +17,13 @@ const preview = import.meta.env.DEV
   ? new URLSearchParams(window.location.search).get('popupPreview') === 'celebration'
   : false
 
-// "오늘 하루 보지 않음"은 누른 날짜(로컬 YYYY-MM-DD)를 저장 - 날짜가 바뀌면 다시 뜬다
-const today = () => new Date().toLocaleDateString('sv-SE')
-
 function shouldShow() {
   if (preview) return true
   const now = Date.now()
   if (now < new Date(CELEBRATION.startsAt).getTime() || now >= new Date(CELEBRATION.endsAt).getTime()) return false
   try {
-    return localStorage.getItem(CELEBRATION.storageKey) !== today()
+    // 값이 있으면 본 것 (12/18에 "오늘 하루 보지 않음"을 눌렀던 기록도 여기에 포함)
+    return !localStorage.getItem(CELEBRATION.storageKey)
   } catch {
     return true
   }
@@ -183,20 +181,32 @@ function loadFunFont() {
 }
 
 function close() {
-  visible.value = false
-  uiStore.celebrationOpen = false
-}
-
-function dismissToday() {
   if (!preview) {
     try {
-      localStorage.setItem(CELEBRATION.storageKey, today())
+      localStorage.setItem(CELEBRATION.storageKey, '1')
     } catch {
       // 저장이 막혀 있으면 새로고침 때 다시 뜰 뿐 - 무시
     }
   }
-  close()
+  visible.value = false
+  uiStore.celebrationOpen = false
 }
+
+function celebrate() {
+  loadFunFont()
+  burst(80, 8, 2, 3)
+}
+
+// 홈 화면 칩으로 다시 열기
+watch(
+  () => uiStore.celebrationOpen,
+  (open) => {
+    if (!open || visible.value) return
+    visible.value = true
+    clapCount.value = 0
+    celebrate()
+  },
+)
 
 function handleKeydown(event) {
   if (visible.value && event.key === 'Escape') close()
@@ -204,10 +214,7 @@ function handleKeydown(event) {
 
 onMounted(() => {
   document.addEventListener('keydown', handleKeydown)
-  if (visible.value) {
-    loadFunFont()
-    burst(80, 8, 2, 3)
-  }
+  if (visible.value) celebrate()
 })
 onUnmounted(() => {
   document.removeEventListener('keydown', handleKeydown)
@@ -309,7 +316,6 @@ onUnmounted(() => {
               {{ CELEBRATION.clapLabel }}<span v-if="clapCount" class="cb-clap-count">× {{ clapCount }}</span>
             </button>
           </div>
-          <button type="button" class="cb-dismiss" @click="dismissToday">오늘 하루 보지 않음</button>
         </div>
       </div>
     </Transition>
@@ -541,21 +547,6 @@ onUnmounted(() => {
 
 .cb-close-btn:hover {
   background: #6c5ce7;
-}
-
-.cb-dismiss {
-  margin-top: 14px;
-  padding: 4px 8px;
-  border: none;
-  background: none;
-  color: #a0a3ad;
-  font-size: 12px;
-  text-decoration: underline;
-  cursor: pointer;
-}
-
-.cb-dismiss:hover {
-  color: #636e72;
 }
 
 .cb-enter-active,

@@ -11,7 +11,7 @@ import { SLACK_DEACTIVATION_AT } from '../config/googleLinkCampaign'
 import { useAuthStore } from '../stores/auth'
 import { useToastStore } from '../stores/toast'
 import { rememberAfterLogin } from '../utils/afterLogin'
-import { requestGoogleAuthCode } from '../utils/googleAuth'
+import { googleErrorMessage, googleErrorOptions, requestGoogleAuthCode } from '../utils/googleAuth'
 
 const LINKED_HERE_KEY = 'skala_google_linked_here'
 
@@ -60,6 +60,8 @@ export function useGoogleLogin() {
     } catch (e) {
       if (e.response?.data?.error === 'google_not_linked') {
         notLinkedOpen.value = true
+      } else if (googleErrorMessage(e)) {
+        toastStore.show(googleErrorMessage(e), googleErrorOptions(e))
       } else if (e.message !== 'google_popup_failed') {
         toastStore.show('구글 로그인에 실패했습니다. 잠시 후 다시 시도해주세요.')
       }
