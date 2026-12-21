@@ -118,12 +118,19 @@ async function downloadMany(files) {
   }
 }
 
-// ── 선택해서 받기 (구글 드라이브·Gmail 방식: 선택 모드 없이, 하나라도 고르면 위에 도구 줄이 나타난다) ──
+// ── 선택해서 받기 ──
+// "선택" 버튼을 눌러야 선택할 수 있다 (줄마다 이미 "다운로드" 버튼이 있어서, 평소엔 한 개씩 받고 여러 개일 때만 선택 모드를 쓴다).
+// 선택 모드에서는 같은 자리의 버튼이 "취소"로 바뀌고, 도구 줄의 ✕·Esc로도 나갈 수 있다.
 // 선택은 페이지를 넘겨도 이어진다 (장바구니처럼). 다른 페이지의 파일도 받을 수 있게 id → 파일 정보를 통째로 들고 있다.
 // "전체 선택"은 지금 보이는 페이지가 아니라 현재 종류 필터에 맞는 모든 페이지의 파일을 고른다.
+const selecting = ref(false)
 const selected = ref(new Map())
 const selectingAll = ref(false)
-const hasSelection = computed(() => selected.value.size > 0)
+
+function toggleSelecting() {
+  selecting.value = !selecting.value
+  selected.value = new Map()
+}
 
 function toggleFile(f) {
   const next = new Map(selected.value)
@@ -132,6 +139,7 @@ function toggleFile(f) {
   selected.value = next
 }
 
+// 선택만 비운다 (모드는 유지)
 function clearSelection() {
   selected.value = new Map()
 }
@@ -160,16 +168,17 @@ async function selectAll() {
 async function downloadSelected() {
   const files = [...selected.value.values()]
   if (files.length === 0) return
-  clearSelection()
+  selecting.value = false
+  selected.value = new Map()
   await downloadMany(files)
 }
 
 // 종류 필터를 바꾸면 다른 목록이 되므로 선택은 비운다 (페이지·정렬을 바꿀 때는 이어 간다)
 watch(kind, clearSelection)
 
-// Esc로도 선택을 푼다
+// Esc로 선택 모드를 나간다
 function onKeydown(e) {
-  if (e.key === 'Escape' && hasSelection.value) clearSelection()
+  if (e.key === 'Escape' && selecting.value) toggleSelecting()
 }
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onUnmounted(() => window.removeEventListener('keydown', onKeydown))
@@ -229,14 +238,17 @@ function formatDate(iso) {
       </nav>
 
       <div class="fb-tools">
+        <button type="button" class="fb-select-btn" :class="{ on: selecting }" @click="toggleSelecting">
+          {{ selecting ? '취소' : '선택' }}
+        </button>
         <SortFilter v-model="sort" :options="['latest', 'popular', 'oldest']" />
       </div>
     </div>
 
-    <!-- 하나라도 고르면 목록 바로 위에 나타나는 도구 줄 - 스크롤해도 위에 붙어 따라온다 (구글 드라이브·Gmail 방식) -->
-    <div v-if="hasSelection" class="fb-selwrap">
+    <!-- 선택 모드: 목록 바로 위에 나타나는 도구 줄 - 스크롤해도 위에 붙어 따라온다 -->
+    <div v-if="selecting" class="fb-selwrap">
       <div class="fb-selbar" role="toolbar" aria-label="선택한 파일 받기">
-        <button type="button" class="fb-sel-x" aria-label="선택 모두 해제" title="선택 모두 해제 (Esc)" @click="clearSelection">
+        <button type="button" class="fb-sel-x" aria-label="선택 모드 끝내기" title="선택 모드 끝내기 (Esc)" @click="toggleSelecting">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" /></svg>
         </button>
         <span class="fb-sel-count">{{ selected.size }}개 선택됨</span>
@@ -244,8 +256,8 @@ function formatDate(iso) {
           <button v-if="!allSelected" type="button" class="fb-sel-text" :disabled="selectingAll" @click="selectAll">
             {{ selectingAll ? '불러오는 중…' : `전체 선택 (${total})` }}
           </button>
-          <button type="button" class="fb-sel-text" @click="clearSelection">선택 해제</button>
-          <button type="button" class="fb-sel-go" @click="downloadSelected">
+          <button type="button" class="fb-sel-text" :disabled="selected.size === 0" @click="clearSelection">선택 해제</button>
+          <button type="button" class="fb-sel-go" :disabled="selected.size === 0" @click="downloadSelected">
             <svg class="fb-download-icon" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M8 2.5v7.5" />
               <path d="M4.8 7.2 8 10.4l3.2-3.2" />
@@ -262,15 +274,15 @@ function formatDate(iso) {
     <div v-else-if="items.length === 0" class="fb-empty">조건에 맞는 파일이 없습니다.</div>
 
     <!-- 한 장의 판 안에 얇은 선으로 나뉜 목록 - 모든 줄이 같은 모양 (같은 글의 파일은 서버가 이어서 내려준다) -->
-    <ul v-else class="fb-list" :class="{ loading, picking: hasSelection }">
+    <ul v-else class="fb-list" :class="{ loading, picking: selecting }">
       <li
         v-for="r in rows"
         :key="r.f.id"
         class="fb-row"
         :class="{ joined: r.nextSame, cont: !r.first, picked: selected.has(r.f.id) }"
-        @click="hasSelection && toggleFile(r.f)"
+        @click="selecting && toggleFile(r.f)"
       >
-        <!-- 확장자 타일 자리: 마우스를 올리거나 하나라도 고른 뒤에는 동그란 체크로 바뀐다 (구글 드라이브 방식) -->
+        <!-- 확장자 타일 자리: 선택 모드에서는 동그란 체크로 바뀐다 -->
         <span class="fb-lead">
           <span class="fb-tile" :style="kindStyle(r.f.kind)">{{ extLabel(r.f) }}</span>
           <span
@@ -292,12 +304,12 @@ function formatDate(iso) {
               :to="{ name: 'post-detail', params: { id: r.f.postId } }"
               class="fb-post"
               :title="r.f.postTitle"
-              @click="hasSelection && $event.preventDefault()"
+              @click="selecting && $event.preventDefault()"
             >
               {{ r.f.postTitle }}
             </router-link>
             <button
-              v-if="r.groupFiles.length > 1 && !hasSelection"
+              v-if="r.groupFiles.length > 1 && !selecting"
               type="button"
               class="fb-all"
               @click.stop="downloadMany(r.groupFiles)"
@@ -308,7 +320,7 @@ function formatDate(iso) {
           <div v-else class="fb-meta">{{ formatSize(r.f.sizeBytes) }}</div>
         </div>
         <a
-          v-if="!hasSelection"
+          v-if="!selecting"
           class="fb-download"
           :href="downloadHref(r.f.downloadUrl)"
           download
@@ -488,6 +500,31 @@ function formatDate(iso) {
 }
 
 /* 정렬 상자(.sort-trigger)와 선택 버튼의 높이·글자 크기·테두리를 똑같이 맞춘다 */
+.fb-select-btn {
+  height: 38px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(26, 26, 46, 0.08);
+  background: #ffffff;
+  color: #1a1a2e;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.fb-select-btn:hover {
+  background: #f3f1ff;
+}
+
+/* 선택 모드일 땐 "취소"로 바뀌고 연한 보라로 켜진 표시 */
+.fb-select-btn.on {
+  background: #f1eefc;
+  border-color: #f1eefc;
+  color: #4a3f8f;
+}
+
 .fb-tools :deep(.sort-trigger) {
   height: 38px;
   box-sizing: border-box;
@@ -513,7 +550,7 @@ function formatDate(iso) {
   text-decoration: underline;
 }
 
-/* 확장자 타일 자리 - 마우스를 올리거나 하나라도 골랐으면 타일 대신 동그란 체크가 나온다 (터치 기기는 아래 규칙) */
+/* 확장자 타일 자리 - 선택 모드에서는 타일 대신 동그란 체크가 나온다 */
 .fb-lead {
   position: relative;
   flex: none;
@@ -544,12 +581,10 @@ function formatDate(iso) {
   cursor: pointer;
 }
 
-.fb-row:hover .fb-tile,
 .fb-list.picking .fb-tile {
   display: none;
 }
 
-.fb-row:hover .fb-check,
 .fb-list.picking .fb-check {
   display: flex;
 }
@@ -580,31 +615,6 @@ function formatDate(iso) {
 
 .fb-check.on svg {
   opacity: 1;
-}
-
-/* 마우스를 올릴 수 없는 기기(폰·태블릿): 타일 옆에 체크를 항상 보여준다 */
-@media (hover: none) {
-  .fb-lead {
-    width: auto;
-    height: auto;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .fb-tile {
-    position: static;
-    display: flex !important;
-    width: 40px;
-    height: 40px;
-  }
-
-  .fb-check {
-    position: static;
-    display: flex !important;
-    margin: 0;
-    flex: none;
-  }
 }
 
 /* 선택 모드의 도구 줄 - 목록 바로 위에 있고 스크롤해도 위에 붙어 따라온다. 왼쪽 완료 · 가운데 개수 · 오른쪽 전체 선택/받기 */
@@ -690,6 +700,12 @@ function formatDate(iso) {
 
 .fb-sel-text:hover {
   text-decoration: underline;
+}
+
+.fb-sel-text:disabled {
+  color: #b9b4d6;
+  cursor: default;
+  text-decoration: none;
 }
 
 .fb-sel-go {
