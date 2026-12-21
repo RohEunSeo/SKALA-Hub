@@ -211,30 +211,33 @@ function formatDate(iso) {
 
 <template>
   <section class="fb">
-    <!-- 카테고리 칩(CategoryFilter)과 같은 마크업: 이름과 (개수)가 붙어 있는 div -->
-    <nav class="fb-chips">
-      <div class="chip" :class="{ active: !kind }" @click="selectKind('')">
-        <span class="label">전체</span><span class="count">({{ allCount }})</span>
-      </div>
-      <div
-        v-for="k in visibleKinds"
-        :key="k.key"
-        class="chip"
-        :class="{ active: kind === k.key }"
-        @click="selectKind(k.key)"
-      >
-        <span class="label">{{ k.label }}</span><span class="count">({{ kindCounts[k.key] }})</span>
-      </div>
-    </nav>
+    <!-- 한 줄: 왼쪽 종류 칩, 오른쪽 끝 선택 · 정렬 (좁으면 도구가 아래줄 오른쪽으로 내려간다) -->
+    <div class="fb-filterbar">
+      <!-- 카테고리 칩(CategoryFilter)과 같은 마크업: 이름과 (개수)가 붙어 있는 div -->
+      <nav class="fb-chips">
+        <div class="chip" :class="{ active: !kind }" @click="selectKind('')">
+          <span class="label">전체</span><span class="count">({{ allCount }})</span>
+        </div>
+        <div
+          v-for="k in visibleKinds"
+          :key="k.key"
+          class="chip"
+          :class="{ active: kind === k.key }"
+          @click="selectKind(k.key)"
+        >
+          <span class="label">{{ k.label }}</span><span class="count">({{ kindCounts[k.key] }})</span>
+        </div>
+      </nav>
 
-    <!-- 평소: 오른쪽에 선택 · 정렬. 선택 모드: 같은 자리가 선택 도구 줄로 바뀌고 스크롤해도 위에 붙어 따라온다 (구글 드라이브·Gmail 방식) -->
-    <div v-if="!selecting" class="fb-subbar">
-      <div class="fb-tools">
+      <!-- 선택 모드에서는 이 자리가 아래의 선택 도구 줄로 바뀐다 -->
+      <div v-if="!selecting" class="fb-tools">
         <button type="button" class="fb-select-btn" @click="toggleSelecting">선택</button>
         <SortFilter v-model="sort" :options="['latest', 'popular', 'oldest']" />
       </div>
     </div>
-    <div v-else class="fb-selwrap">
+
+    <!-- 선택 모드: 목록 바로 위의 도구 줄로 바뀌고 스크롤해도 위에 붙어 따라온다 (구글 드라이브·Gmail 방식) -->
+    <div v-if="selecting" class="fb-selwrap">
     <div class="fb-selbar" role="toolbar" aria-label="선택한 파일 받기">
       <button type="button" class="fb-sel-done" @click="toggleSelecting">완료</button>
       <span class="fb-sel-count">{{ selected.size }}개 선택됨</span>
@@ -325,20 +328,19 @@ function formatDate(iso) {
 }
 
 /* 카테고리 칩(CategoryFilter)과 같은 값 그대로 */
+.fb-filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
 .fb-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 14px;
-}
-
-/* 선택 · 정렬은 오른쪽 - 칩 줄을 밀어내지 않게 아래 줄에 둔다 */
-.fb-subbar {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  margin-top: 12px;
 }
 
 .chip {
@@ -471,18 +473,34 @@ function formatDate(iso) {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: none;
+  margin-left: auto; /* 칩 줄이 꽉 차서 아래로 내려가도 오른쪽 끝에 맞춘다 */
+}
+
+/* 정렬 상자(.sort-trigger)와 선택 버튼의 높이·글자 크기·테두리를 똑같이 맞춘다 */
+.fb-tools :deep(.sort-trigger) {
+  height: 38px;
+  box-sizing: border-box;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .fb-select-btn {
-  padding: 8px 14px;
+  height: 38px;
+  box-sizing: border-box;
+  padding: 0 16px;
   border-radius: 10px;
-  border: 1px solid rgba(26, 26, 46, 0.1);
+  border: 1px solid rgba(26, 26, 46, 0.08);
   background: #ffffff;
   color: #1a1a2e;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
+}
+
+.fb-select-btn:hover {
+  background: #f3f1ff;
 }
 
 /* "이 글의 파일 N개 모두 받기" - 글 제목 아래의 작은 글자 버튼 */
