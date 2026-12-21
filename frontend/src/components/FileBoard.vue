@@ -119,37 +119,60 @@ async function downloadMany(files) {
 }
 
 // ── 선택해서 받기 ─────────────────────────────
+// 선택은 페이지를 넘겨도 이어진다 (장바구니처럼). 다른 페이지의 파일도 받을 수 있게 id → 파일 정보를 통째로 들고 있다.
+// "전체 선택"은 지금 보이는 페이지가 아니라 현재 종류 필터에 맞는 모든 페이지의 파일을 고른다.
 const selecting = ref(false)
-const selected = ref(new Set())
+const selected = ref(new Map())
+const selectingAll = ref(false)
 
 function toggleSelecting() {
   selecting.value = !selecting.value
-  selected.value = new Set()
+  selected.value = new Map()
 }
 
-function toggleFile(id) {
-  const next = new Set(selected.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
+function toggleFile(f) {
+  const next = new Map(selected.value)
+  if (next.has(f.id)) next.delete(f.id)
+  else next.set(f.id, f)
   selected.value = next
 }
 
-const allSelected = computed(() => items.value.length > 0 && selected.value.size === items.value.length)
-function toggleAll() {
-  selected.value = allSelected.value ? new Set() : new Set(items.value.map((f) => f.id))
+const allSelected = computed(() => total.value > 0 && selected.value.size >= total.value)
+
+// 모든 페이지의 파일을 가져와 선택한다 (한 번에 최대 50개씩 - 서버 한도)
+async function toggleAll() {
+  if (selectingAll.value) return
+  if (allSelected.value) {
+    selected.value = new Map()
+    return
+  }
+  selectingAll.value = true
+  try {
+    const next = new Map()
+    for (let p = 0; p < 20; p += 1) {
+      const { data } = await fetchFileList({ kind: kind.value, sort: sort.value, page: p, size: 50 })
+      data.items.forEach((f) => next.set(f.id, f))
+      if (next.size >= data.total || data.items.length === 0) break
+    }
+    selected.value = next
+  } catch {
+    toastStore.show('전체 선택에 실패했습니다. 잠시 후 다시 시도해 주세요.')
+  } finally {
+    selectingAll.value = false
+  }
 }
 
 async function downloadSelected() {
-  const files = items.value.filter((f) => selected.value.has(f.id))
+  const files = [...selected.value.values()]
   if (files.length === 0) return
   selecting.value = false
-  selected.value = new Set()
+  selected.value = new Map()
   await downloadMany(files)
 }
 
-// 페이지·필터·정렬이 바뀌면 보이는 목록이 달라지므로 선택은 비운다
-watch([page, kind, sort], () => {
-  selected.value = new Set()
+// 종류 필터를 바꾸면 다른 목록이 되므로 선택은 비운다 (페이지·정렬을 바꿀 때는 이어 간다)
+watch(kind, () => {
+  selected.value = new Map()
 })
 
 // 정렬을 바꾸면 1페이지부터 다시
@@ -216,7 +239,9 @@ function formatDate(iso) {
       <button type="button" class="fb-sel-done" @click="toggleSelecting">완료</button>
       <span class="fb-sel-count">{{ selected.size }}개 선택됨</span>
       <span class="fb-sel-actions">
-        <button type="button" class="fb-sel-text" @click="toggleAll">{{ allSelected ? '선택 해제' : '전체 선택' }}</button>
+        <button type="button" class="fb-sel-text" :disabled="selectingAll" @click="toggleAll">
+          {{ selectingAll ? '불러오는 중…' : allSelected ? '선택 해제' : `전체 선택 (${total})` }}
+        </button>
         <button type="button" class="fb-sel-go" :disabled="selected.size === 0" @click="downloadSelected">
           <svg class="fb-download-icon" viewBox="0 0 16 16" aria-hidden="true">
             <path d="M8 2.5v7.5" />
@@ -240,7 +265,7 @@ function formatDate(iso) {
         :key="r.f.id"
         class="fb-row"
         :class="{ joined: r.nextSame, cont: !r.first, picked: selected.has(r.f.id) }"
-        @click="selecting && toggleFile(r.f.id)"
+        @click="selecting && toggleFile(r.f)"
       >
         <span v-if="selecting" class="fb-check" :class="{ on: selected.has(r.f.id) }" aria-hidden="true">
           <svg viewBox="0 0 16 16"><path d="M4 8.5 7 11.5 12 5" /></svg>
